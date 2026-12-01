@@ -12,7 +12,7 @@ describe('AppController (e2e)', () => {
 
   afterAll(() => close());
 
-  it('/ (GET) is public', () => {
-    return request(app.getHttpServer()).get('/').expect(200).expect('Hello World!');
+  it('/api (GET) is public', () => {
+    return request(app.getHttpServer()).get('/api').expect(200).expect('Hello World!');
   });
 });

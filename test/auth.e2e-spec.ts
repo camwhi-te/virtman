@@ -34,9 +34,9 @@ describe('Auth (e2e)', () => {
     return sid!.split(';')[0];
   };
   const register = (email: string) =>
-    http().post('/auth/register').set('user-agent', userAgent).send({ email, password });
+    http().post('/api/auth/register').set('user-agent', userAgent).send({ email, password });
   const signIn = (email: string, pw = password) =>
-    http().post('/auth/sign-in').set('user-agent', userAgent).send({ email, password: pw });
+    http().post('/api/auth/sign-in').set('user-agent', userAgent).send({ email, password: pw });
   const logsFor = async (where: FindOptionsWhere<LogSession>) => {
     await app.get(SessionLogService).flush();
     return logs.find({ where, order: { createdAt: 'ASC' } });
@@ -47,7 +47,7 @@ describe('Auth (e2e)', () => {
     expect(res.body.user).toMatchObject({ email: 'alice@example.com' });
     expect(JSON.stringify(res.body)).not.toMatch(/hash/i);
 
-    const me = await http().get('/auth/me').set('cookie', cookieFrom(res)).expect(200);
+    const me = await http().get('/api/auth/me').set('cookie', cookieFrom(res)).expect(200);
     expect(me.body.user.id).toBe(res.body.user.id);
 
     const [registered, signedIn] = await logsFor({ userId: res.body.user.id });
@@ -59,8 +59,8 @@ describe('Auth (e2e)', () => {
   it('rejects a taken email with 409 and a short password with 400', async () => {
     await register('bob@example.com').expect(201);
     await register('BOB@example.com').expect(409);
-    await http().post('/auth/register').send({ email: 'carol@example.com', password: 'short' }).expect(400);
-    await http().post('/auth/register').send({ email: 'not-an-email', password }).expect(400);
+    await http().post('/api/auth/register').send({ email: 'carol@example.com', password: 'short' }).expect(400);
+    await http().post('/api/auth/register').send({ email: 'not-an-email', password }).expect(400);
   });
 
   it('answers a wrong password and an unknown email identically, and logs both', async () => {
@@ -79,15 +79,15 @@ describe('Auth (e2e)', () => {
   });
 
   it('requires a session for protected routes', async () => {
-    await http().get('/auth/me').expect(401);
-    await http().get('/auth/me').set('cookie', '__Host-sid=forged').expect(401);
+    await http().get('/api/auth/me').expect(401);
+    await http().get('/api/auth/me').set('cookie', '__Host-sid=forged').expect(401);
   });
 
   it('records each sign-in as a session row, lists and revokes them', async () => {
     const first = cookieFrom(await register('erin@example.com').expect(201));
     const second = cookieFrom(await signIn('erin@example.com').expect(200));
 
-    const { body } = await http().get('/auth/sessions').set('cookie', second).expect(200);
+    const { body } = await http().get('/api/auth/sessions').set('cookie', second).expect(200);
     expect(body.sessions).toHaveLength(2);
     const current = body.sessions.find((s: { current: boolean }) => s.current);
     const other = body.sessions.find((s: { current: boolean }) => !s.current);
@@ -99,11 +99,11 @@ describe('Auth (e2e)', () => {
 
     // Another user can't see or revoke it.
     const mallory = cookieFrom(await register('mallory@example.com').expect(201));
-    await http().delete(`/auth/sessions/${other.id}`).set('cookie', mallory).expect(404);
+    await http().delete(`/api/auth/sessions/${other.id}`).set('cookie', mallory).expect(404);
 
-    await http().delete(`/auth/sessions/${other.id}`).set('cookie', second).expect(204);
-    await http().get('/auth/me').set('cookie', first).expect(401);
-    await http().get('/auth/me').set('cookie', second).expect(200);
+    await http().delete(`/api/auth/sessions/${other.id}`).set('cookie', second).expect(204);
+    await http().get('/api/auth/me').set('cookie', first).expect(401);
+    await http().get('/api/auth/me').set('cookie', second).expect(200);
     expect(await sessions.findOneBy({ id: other.id })).toBeNull();
     expect(await logsFor({ sessionId: other.id, event: 'sign-out' })).toHaveLength(1);
   });
@@ -111,9 +111,9 @@ describe('Auth (e2e)', () => {
   it('signs out, deleting the session and logging it', async () => {
     const res = await register('frank@example.com').expect(201);
     const cookie = cookieFrom(res);
-    await http().post('/auth/sign-out').set('cookie', cookie).expect(204);
-    await http().get('/auth/me').set('cookie', cookie).expect(401);
-    await http().post('/auth/sign-out').expect(401);
+    await http().post('/api/auth/sign-out').set('cookie', cookie).expect(204);
+    await http().get('/api/auth/me').set('cookie', cookie).expect(401);
+    await http().post('/api/auth/sign-out').expect(401);
 
     expect(await sessions.findBy({ userId: res.body.user.id })).toEqual([]);
     const events = (await logsFor({ userId: res.body.user.id })).map((l) => l.event);
@@ -124,9 +124,9 @@ describe('Auth (e2e)', () => {
     const res = await register('grace@example.com').expect(201);
     const a = cookieFrom(res);
     const b = cookieFrom(await signIn('grace@example.com').expect(200));
-    await http().post('/auth/sign-out-everywhere').set('cookie', b).expect(204);
-    await http().get('/auth/me').set('cookie', a).expect(401);
-    await http().get('/auth/me').set('cookie', b).expect(401);
+    await http().post('/api/auth/sign-out-everywhere').set('cookie', b).expect(204);
+    await http().get('/api/auth/me').set('cookie', a).expect(401);
+    await http().get('/api/auth/me').set('cookie', b).expect(401);
     expect(await sessions.findBy({ userId: res.body.user.id })).toEqual([]);
     expect((await logsFor({ userId: res.body.user.id })).map((l) => l.event)).toContain('sign-out-everywhere');
   });

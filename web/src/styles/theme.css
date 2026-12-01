@@ -1,0 +1,120 @@
+/*
+ * virtman theme: every colour, radius and typeface in the UI comes from the
+ * variables in this file. Change a value here and the whole app follows;
+ * components never use raw colours.
+ *
+ * - `:root` is the light theme, `.dark` the dark theme (set on <html> by
+ *   ThemeProvider from the user's choice or their system setting).
+ * - Any CSS colour works: hex, rgb(), hsl(), oklch().
+ * - Each `--x` has a matching `--x-foreground` for text drawn on it: keep
+ *   the pair at 4.5:1 contrast or more.
+ * - To add a theme, add a class (e.g. `.theme-ocean`) redefining these
+ *   variables and put it on <html>.
+ */
+
+:root {
+  /* Surfaces */
+  --background: #eceeea; /* the page: enclosure grey */
+  --foreground: #1b2321; /* body text: ink */
+  --card: #f6f7f4;
+  --card-foreground: #1b2321;
+  --popover: #f8f9f7;
+  --popover-foreground: #1b2321;
+
+  /* Actions */
+  --primary: #1e5c52; /* panel teal: main buttons, links, active nav */
+  --primary-foreground: #f1f6f3;
+  --secondary: #dbe1db;
+  --secondary-foreground: #1b2321;
+  --accent: #d3e2dc; /* hover and selected rows */
+  --accent-foreground: #133e37;
+  --destructive: #b3372c; /* fault red: sign-out-everywhere, errors */
+
+  /* Quiet text and surfaces */
+  --muted: #e0e4df;
+  --muted-foreground: #525d59;
+
+  /* Lines and focus */
+  --border: #c8cec7;
+  --input: #b9c1b9;
+  --ring: #b06b0c; /* focus outline: signal amber, darkened for 3:1 on the page */
+
+  /* Status lamps: rack illustration and state badges */
+  --signal: #e39b2d; /* amber: attention, standby */
+  --signal-foreground: #2a1a03;
+  --online: #2e9e6a; /* green: running, current */
+  --offline: #9ba39f; /* grey: off */
+
+  /* The rack panel beside the sign-in form */
+  --panel: #1f2a27;
+  --panel-foreground: #c3cfca;
+  --panel-muted: #7d8c86;
+  --panel-line: #33433e;
+
+  /* Charts, for later dashboards */
+  --chart-1: #1e5c52;
+  --chart-2: #e39b2d;
+  --chart-3: #4f8fb8;
+  --chart-4: #8c6bb1;
+  --chart-5: #9ba39f;
+
+  /* Shape */
+  --radius: 0.375rem;
+
+  /* Type */
+  --font-body: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-code: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* Width of headings, 62% (condensed) to 125% (expanded): engraved-label feel */
+  --display-stretch: 88%;
+
+  /* Sidebar (shadcn's Sidebar component reads these) */
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  --background: #121816;
+  --foreground: #e1e7e3;
+  --card: #18201e;
+  --card-foreground: #e1e7e3;
+  --popover: #1b2421;
+  --popover-foreground: #e1e7e3;
+
+  --primary: #6cc0af;
+  --primary-foreground: #0b221e;
+  --secondary: #232e2b;
+  --secondary-foreground: #e1e7e3;
+  --accent: #213d37;
+  --accent-foreground: #d2ebe4;
+  --destructive: #e3695d;
+
+  --muted: #1f2926;
+  --muted-foreground: #9ba8a2;
+
+  --border: #2b3834;
+  --input: #364540;
+  --ring: #e8a33d;
+
+  --signal: #e8a33d;
+  --signal-foreground: #2a1a03;
+  --online: #4cc489;
+  --offline: #5b6662;
+
+  --panel: #0b100f;
+  --panel-foreground: #a9b8b2;
+  --panel-muted: #66756f;
+  --panel-line: #22302c;
+
+  --chart-1: #6cc0af;
+  --chart-2: #e8a33d;
+  --chart-3: #74afd6;
+  --chart-4: #b093d1;
+  --chart-5: #5b6662;
+}
