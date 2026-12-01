@@ -1,0 +1,51 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { DataSourceOptions } from 'typeorm';
+import type { Env } from '../config/env.js';
+import { LogSession } from '../auth/log-session.entity.js';
+import { Session } from '../auth/session.entity.js';
+import { User } from '../users/user.entity.js';
+import { InitialAuth1796083200000 } from './migrations/1796083200000-initial-auth.js';
+
+export const entities = [User, Session, LogSession];
+export const migrations = [InitialAuth1796083200000];
+
+/**
+ * One definition for both databases: the entities and migrations are written
+ * with portable column types, so only the connection differs.
+ * Used by the Nest app and by the TypeORM CLI (src/database/data-source.ts).
+ */
+export function dataSourceOptions(
+  env: Pick<Env, 'DB_TYPE' | 'DB_SQLITE_PATH' | 'DB_MYSQL_URL'>,
+): DataSourceOptions {
+  const common = {
+    entities,
+    migrations,
+    migrationsRun: true, // apply pending migrations at startup
+    synchronize: false, // schema changes go through migrations only
+  } as const;
+
+  if (env.DB_TYPE === 'mysql') {
+    return {
+      ...common,
+      type: 'mysql',
+      url: env.DB_MYSQL_URL,
+      timezone: 'Z', // read and write DATETIME columns as UTC
+      charset: 'utf8mb4_unicode_ci',
+    };
+  }
+
+  if (env.DB_SQLITE_PATH !== ':memory:') {
+    mkdirSync(dirname(env.DB_SQLITE_PATH), { recursive: true });
+  }
+  return {
+    ...common,
+    type: 'better-sqlite3',
+    database: env.DB_SQLITE_PATH,
+    // Foreign keys are off by default in SQLite; ON DELETE CASCADE needs them.
+    prepareDatabase: (db: { pragma(source: string): unknown }) => {
+      db.pragma('foreign_keys = ON');
+      db.pragma('journal_mode = WAL');
+    },
+  };
+}
