@@ -21,10 +21,12 @@ export function SessionItem({
   session,
   pending,
   onSignOut,
+  hideSignOut = false,
 }: {
   session: Session
   pending: boolean
   onSignOut: (session: Session) => void
+  hideSignOut?: boolean
 }) {
   const device = describeUserAgent(session.userAgent) ?? "Unknown browser"
   const Icon = isMobile(session.userAgent) ? SmartphoneIcon : MonitorIcon
@@ -57,6 +59,7 @@ export function SessionItem({
           </span>
         </ItemDescription>
       </ItemContent>
+      {hideSignOut ? null : (
       <ItemActions>
         <Button
           variant="outline"
@@ -69,6 +72,7 @@ export function SessionItem({
           Sign out
         </Button>
       </ItemActions>
+      )}
     </Item>
   )
 }

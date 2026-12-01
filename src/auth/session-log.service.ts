@@ -4,6 +4,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { AuthenticationEvents, type AuthenticationEvent } from '@nestjs/authentication';
 import type { Subscription } from 'rxjs';
 import type { Repository } from 'typeorm';
+import { containsPattern, paginate, type Page } from '../common/list-query.js';
+import type { LogListQuery } from '../common/log-list-query.js';
 import { requestContext } from '../common/request-context.js';
 import { LogSession } from './log-session.entity.js';
 
@@ -78,6 +80,18 @@ export class SessionLogService implements OnModuleInit, OnModuleDestroy {
       .finally(() => this.pending.delete(write));
     this.pending.add(write);
     return write;
+  }
+
+  /** One user's authentication history, newest first by default. */
+  async list(userId: string, query: LogListQuery): Promise<Page<LogSession>> {
+    const qb = this.logs.createQueryBuilder('log').where('log.userId = :userId', { userId });
+    if (query.event) qb.andWhere('log.event = :event', { event: query.event });
+    if (query.search) {
+      qb.andWhere("(log.ip LIKE :search ESCAPE '!' OR log.userAgent LIKE :search ESCAPE '!')", {
+        search: containsPattern(query.search),
+      });
+    }
+    return paginate(qb, query, { createdAt: 'log.createdAt', event: 'log.event' }, 'log.id');
   }
 }
 

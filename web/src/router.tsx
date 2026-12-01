@@ -1,10 +1,11 @@
 import type React from "react"
-import { createBrowserRouter, data } from "react-router"
+import { createBrowserRouter, data, Navigate } from "react-router"
 
 import { RouteError } from "@/components/feedback/route-error"
+import { AdminLayout } from "@/components/layout/admin-layout"
 import { AppLayout } from "@/components/layout/app-layout"
 import { AuthLayout } from "@/components/layout/auth-layout"
-import { RedirectIfSignedIn, RequireAuth } from "@/features/auth/guards"
+import { RedirectIfSignedIn, RequireAdmin, RequireAuth } from "@/features/auth/guards"
 
 // Each page is its own chunk, loaded when first visited.
 const page = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
@@ -38,6 +39,29 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           {
+            // The admin area: its own layout, admins only (the API enforces it too).
+            path: "admin",
+            element: <RequireAdmin />,
+            children: [
+              {
+                element: <AdminLayout />,
+                children: [
+                  { index: true, element: <Navigate to="users" replace /> },
+                  { path: "users", lazy: page(() => import("@/pages/admin/users")), errorElement: <RouteError /> },
+                  { path: "users/:id", lazy: page(() => import("@/pages/admin/user")), errorElement: <RouteError /> },
+                  {
+                    path: "*",
+                    loader: () => {
+                      throw data(null, { status: 404 })
+                    },
+                    errorElement: <RouteError />,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            // The client area: every signed-in user.
             element: <AppLayout />,
             children: [
               { index: true, lazy: page(() => import("@/pages/machines")), errorElement: <RouteError /> },

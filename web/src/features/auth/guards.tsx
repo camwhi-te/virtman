@@ -16,6 +16,16 @@ export function RequireAuth() {
   return <Outlet />
 }
 
+/**
+ * The admin area. Render inside RequireAuth. The API enforces this too (403):
+ * the guard only keeps standard users from landing on pages they can't use.
+ */
+export function RequireAdmin() {
+  const { data: user } = useCurrentUser()
+  if (user?.role !== "admin") return <Navigate to="/" replace />
+  return <Outlet />
+}
+
 /** Sign-in and register: a signed-in user goes straight to the app. */
 export function RedirectIfSignedIn() {
   const { data: user, isPending } = useCurrentUser()

@@ -61,3 +61,13 @@ export async function api<T = void>(
 export function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
+
+/** "?page=2&sort=email" from the values that are set; "" when none are. */
+export function queryString(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value))
+  }
+  const s = search.toString()
+  return s ? `?${s}` : ""
+}

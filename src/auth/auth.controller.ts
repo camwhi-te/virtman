@@ -17,6 +17,7 @@ import {
   SignInService,
   type SessionRecord,
 } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { Throttle } from '@nestjs/throttler';
 import type { PublicUser } from '../users/user.entity.js';
 import { registerSchema, sessionIdSchema, signInSchema, type Register, type SignIn } from './auth.schemas.js';
@@ -25,6 +26,8 @@ import { CredentialsService } from './credentials.service.js';
 /** Sign-up and sign-in are limited to 5 a minute per IP. */
 const strictLimit = { default: { limit: 5, ttl: 60_000 } };
 
+/** Every signed-in user manages their own account here; @Public() opens sign-up and sign-in. */
+@Can.Anyone()
 @Controller('auth')
 export class AuthController {
   constructor(

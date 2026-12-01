@@ -1,21 +1,11 @@
-import { LogOutIcon, UserIcon } from "lucide-react"
-import { Link, NavLink, Outlet, useNavigate } from "react-router"
+import { ShieldIcon } from "lucide-react"
+import { Link, NavLink, Outlet } from "react-router"
 
 import { Brand } from "@/components/brand"
+import { UserMenu } from "@/components/layout/user-menu"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { toast } from "@/components/ui/toast"
-import { useCurrentUser, useSignOut } from "@/features/auth/api"
+import { useCurrentUser } from "@/features/auth/api"
 import { cn } from "@/lib/utils"
 
 const NAV = [
@@ -23,52 +13,8 @@ const NAV = [
   { to: "/account", label: "Account", end: false },
 ]
 
-function UserMenu() {
-  const { data: user } = useCurrentUser()
-  const signOut = useSignOut()
-  const navigate = useNavigate()
-  if (!user) return null
-
-  const handleSignOut = () =>
-    signOut.mutate(undefined, {
-      onSettled: () => {
-        toast.add({ title: "Signed out", type: "success" })
-        void navigate("/sign-in", { replace: true })
-      },
-    })
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" aria-label="Account menu" />}
-      >
-        <Avatar className="size-7">
-          <AvatarFallback className="bg-primary text-xs text-primary-foreground uppercase">
-            {user.email[0]}
-          </AvatarFallback>
-        </Avatar>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link to="/account" />}>
-            <UserIcon />
-            Account
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleSignOut} disabled={signOut.isPending}>
-            <LogOutIcon />
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 export function AppLayout() {
+  const { data: user } = useCurrentUser()
   return (
     <div className="flex min-h-svh flex-col">
       <a
@@ -101,6 +47,12 @@ export function AppLayout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            {user?.role === "admin" ? (
+              <Button variant="ghost" size="sm" render={<Link to="/admin" />} className="mr-1">
+                <ShieldIcon data-icon="inline-start" />
+                Admin
+              </Button>
+            ) : null}
             <ThemeToggle />
             <UserMenu />
           </div>

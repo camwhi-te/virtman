@@ -9,11 +9,16 @@ import {
 import { api, isUnauthorized } from "@/lib/api"
 import type { RegisterInput, SignInInput } from "./schemas"
 
+export type UserRole = "user" | "admin"
+
 export interface User {
   id: string
   email: string
+  role: UserRole
   emailVerifiedAt: string | null
+  disabledAt: string | null
   createdAt: string
+  updatedAt: string
 }
 
 export interface Session {

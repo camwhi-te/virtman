@@ -1,4 +1,8 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+
+export const USER_ROLES = ['user', 'admin'] as const;
+/** `user` sees the client area; `admin` also manages everything in /admin. */
+export type UserRole = (typeof USER_ROLES)[number];
 
 @Entity('users')
 export class User {
@@ -18,9 +22,19 @@ export class User {
   @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true, select: false })
   passwordHash: string | null;
 
+  /** Read from the database on every request, so a change applies at once. */
+  @Index('idx_users_role')
+  @Column({ type: 'varchar', length: 16, default: 'user' })
+  role: UserRole;
+
   @Column({ name: 'email_verified_at', type: 'datetime', precision: 3, nullable: true })
   emailVerifiedAt: Date | null;
 
+  /** Set when an admin disables the account: it can't sign in, and its sessions end. */
+  @Column({ name: 'disabled_at', type: 'datetime', precision: 3, nullable: true })
+  disabledAt: Date | null;
+
+  @Index('idx_users_created_at')
   @Column({ name: 'created_at', type: 'datetime', precision: 3 })
   createdAt: Date;
 
@@ -29,13 +43,21 @@ export class User {
 }
 
 /** What leaves the users module: never the password hash. */
-export type PublicUser = Pick<User, 'id' | 'email' | 'emailVerifiedAt' | 'createdAt'>;
+export type PublicUser = Pick<
+  User,
+  'id' | 'email' | 'role' | 'emailVerifiedAt' | 'disabledAt' | 'createdAt' | 'updatedAt'
+>;
 
 export function toPublicUser(user: User): PublicUser {
   return {
     id: user.id,
     email: user.email,
+    role: user.role,
     emailVerifiedAt: user.emailVerifiedAt,
+    disabledAt: user.disabledAt,
     createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
   };
 }
+
+export const isAdmin = (user: Pick<PublicUser, 'role'> | null | undefined): boolean => user?.role === 'admin';

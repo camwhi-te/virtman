@@ -4,11 +4,13 @@ import type { DataSourceOptions } from 'typeorm';
 import type { Env } from '../config/env.js';
 import { LogSession } from '../auth/log-session.entity.js';
 import { Session } from '../auth/session.entity.js';
+import { LogUser } from '../users/log-user.entity.js';
 import { User } from '../users/user.entity.js';
 import { InitialAuth1796083200000 } from './migrations/1796083200000-initial-auth.js';
+import { UserRoles1796169600000 } from './migrations/1796169600000-user-roles.js';
 
-export const entities = [User, Session, LogSession];
-export const migrations = [InitialAuth1796083200000];
+export const entities = [User, Session, LogSession, LogUser];
+export const migrations = [InitialAuth1796083200000, UserRoles1796169600000];
 
 /**
  * One definition for both databases: the entities and migrations are written

@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { AdminModule } from './admin/admin.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -15,8 +17,11 @@ import { WebModule } from './web/web.module.js';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DatabaseModule,
-    AuthModule,
+    AuthModule, // before AuthorizationModule: its guard sets the user that authorization checks
+    // Denies every route that declares no @Can(), @Can.Anyone() or @Public().
+    AuthorizationModule.forRoot(),
     UsersModule,
+    AdminModule,
     WebModule.register(),
   ],
   controllers: [AppController],

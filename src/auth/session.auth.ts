@@ -6,7 +6,8 @@ import './auth.types.js';
 
 /**
  * Authenticates requests by their session cookie. Loads the user on every
- * request, so a deleted user is signed out at once.
+ * request, so a deleted or disabled user is signed out at once,
+ * and a role change applies to their next request.
  * Future credential types (API keys, OAuth bearer tokens) register as
  * further providers next to this one.
  */
@@ -20,7 +21,8 @@ export class SessionAuth extends SessionCookieProvider<PublicUser> {
     registry.registerProvider(this); // order 0
   }
 
-  protected validate(session: SessionRecord) {
-    return this.users.findById(session.userId); // null ends the session
+  protected async validate(session: SessionRecord) {
+    const user = await this.users.findById(session.userId);
+    return user && !user.disabledAt ? user : null; // null ends the session
   }
 }

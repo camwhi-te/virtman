@@ -57,6 +57,23 @@ $ bun run test:e2e
 $ bun run test:cov
 ```
 
+## Users and roles
+
+There are two roles. `user` gets the client area (account, machines). `admin` also gets the admin area at `/admin`. Every API route is denied unless it declares `@Can()`, `@Can.Anyone()` or `@Public()` (`@nestjs/authorization`), and everything under `/api/admin` requires `AdminPolicy`.
+
+Manage accounts from the CLI (same `.env` and database as the app):
+
+```bash
+$ bun run cli user:create                  # the first user (whenever no enabled admin exists) is an admin automatically
+$ bun run cli user:list --role admin --sort email --order asc
+$ bun run cli user:show bob@example.com    # details and active sessions
+$ bun run cli user:update bob@example.com --admin | --no-admin | --disable | --enable | --email new@x.y | --password
+$ bun run cli user:delete bob@example.com [--yes]
+$ bun run cli --help
+```
+
+Nothing can leave the app without an enabled admin: demoting, disabling or deleting the last one is refused, in the CLI and the API alike. Every change goes to `log_users`, and ended sessions also go to `log_sessions`.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

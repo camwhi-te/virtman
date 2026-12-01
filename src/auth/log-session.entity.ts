@@ -11,7 +11,7 @@ export class LogSession {
   @PrimaryColumn({ type: 'varchar', length: 36 })
   id: string;
 
-  /** `sign-in`, `sign-in-failed`, `sign-out`, `sign-out-everywhere`, `register`, `mfa-verified`, ... */
+  /** `sign-in`, `sign-in-failed`, `sign-out`, `sign-out-everywhere`, `sessions-revoked`, `register`, `mfa-verified`, ... */
   @Column({ type: 'varchar', length: 40 })
   event: string;
 
@@ -31,7 +31,7 @@ export class LogSession {
   @Column({ type: 'varchar', length: 40, nullable: true })
   method: string | null;
 
-  /** Why a sign-in failed: `unknown-email`, `wrong-password`, `no-password`. */
+  /** Why a sign-in failed: `unknown-email`, `wrong-password`, `no-password`, `disabled`. */
   @Column({ type: 'varchar', length: 64, nullable: true })
   reason: string | null;
 
