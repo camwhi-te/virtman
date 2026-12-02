@@ -19,9 +19,10 @@ import { UserRoles1796169600000 } from './migrations/1796169600000-user-roles.js
 import { Hosts1796256000000 } from './migrations/1796256000000-hosts.js';
 import { HostNetwork1796342400000 } from './migrations/1796342400000-host-network.js';
 import { Vms1796428800000 } from './migrations/1796428800000-vms.js';
+import { VmOwners1796515200000 } from './migrations/1796515200000-vm-owners.js';
 
 export const entities = [User, Session, LogSession, LogUser, Host, HostTag, LogHost, HostNetwork, HostIp, Vm, VmSync, LogVm];
-export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000, HostNetwork1796342400000, Vms1796428800000];
+export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000, HostNetwork1796342400000, Vms1796428800000, VmOwners1796515200000];
 
 /**
  * One definition for both databases: the entities and migrations are written

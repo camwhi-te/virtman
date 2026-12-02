@@ -72,6 +72,7 @@ export const router = createBrowserRouter([
             element: <AppLayout />,
             children: [
               { index: true, lazy: page(() => import("@/pages/machines")), errorElement: <RouteError /> },
+              { path: "machines/:id", lazy: page(() => import("@/pages/machine")), errorElement: <RouteError /> },
               { path: "account", lazy: page(() => import("@/pages/account")), errorElement: <RouteError /> },
               {
                 path: "*",

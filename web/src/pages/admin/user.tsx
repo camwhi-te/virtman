@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, UserXIcon } from "lucide-react"
+import { ChevronLeftIcon, PlusIcon, UserXIcon } from "lucide-react"
 import { Link, useParams, useSearchParams } from "react-router"
 
 import { SectionError } from "@/components/feedback/section-error"
@@ -7,6 +7,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAdminUser } from "@/features/admin/users/api"
+import { AdminVmsTable } from "@/features/admin/vms/admin-vms-table"
 import { RoleBadge, StatusBadge } from "@/features/admin/users/user-badges"
 import { AuditLog, SessionLog } from "@/features/admin/users/user-logs"
 import { UserActions } from "@/features/admin/users/user-actions"
@@ -15,7 +16,7 @@ import { UserSessions } from "@/features/admin/users/user-sessions"
 import { useCurrentUser } from "@/features/auth/api"
 import { ApiError } from "@/lib/api"
 
-const TABS = ["overview", "sessions", "sign-ins", "changes"] as const
+const TABS = ["overview", "vms", "sessions", "sign-ins", "changes"] as const
 type Tab = (typeof TABS)[number]
 
 export default function AdminUserPage() {
@@ -113,6 +114,9 @@ export default function AdminUserPage() {
           <TabsTrigger value="overview" className="flex-none">
             Overview
           </TabsTrigger>
+          <TabsTrigger value="vms" className="flex-none">
+            VMs
+          </TabsTrigger>
           <TabsTrigger value="sessions" className="flex-none">
             Sessions
             <span className="rounded-sm bg-muted px-1.5 text-xs tabular-nums">{account.activeSessions}</span>
@@ -126,6 +130,20 @@ export default function AdminUserPage() {
         </TabsList>
         <TabsContent value="overview">
           <UserOverview user={account} isSelf={isSelf} />
+        </TabsContent>
+        <TabsContent value="vms">
+          {/* Mounted only on this tab, so the user page doesn't load VMs it isn't showing. */}
+          {tab === "vms" ? (
+            <AdminVmsTable
+              ownerId={account.id}
+              actions={
+                <Button render={<Link to={`/admin/vms/new?owner=${account.id}`} />}>
+                  <PlusIcon data-icon="inline-start" />
+                  New VM for them
+                </Button>
+              }
+            />
+          ) : null}
         </TabsContent>
         <TabsContent value="sessions">
           <UserSessions user={account} isSelf={isSelf} />

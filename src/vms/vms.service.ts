@@ -10,7 +10,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
 import { containsPattern, mapPage, paginate, type Page } from '../common/list-query.js';
 import type { LogListQuery } from '../common/log-list-query.js';
 import { mapLimit } from '../common/map-limit.js';
@@ -18,18 +18,22 @@ import { isUniqueViolation } from '../database/errors.js';
 import { Host } from '../hosts/host.entity.js';
 import { HostsService, type HostView } from '../hosts/hosts.service.js';
 import { ProbeError, ProxmoxClient, type ProxmoxParams, type ProxmoxTarget } from '../hosts/proxmox-client.js';
+import { User } from '../users/user.entity.js';
 import { diff } from '../users/user-log.service.js';
 import { createParams, freeIdeSlot, summarizeConfig, updateParams, type VmConfigSummary, type VmNic } from './vm-config.js';
 import { VmLogService, type VmChangeSource, type VmLogEvent } from './vm-log.service.js';
 import { VmSync } from './vm-sync.entity.js';
 import { Vm } from './vm.entity.js';
-import type { CreateVm, PowerAction, UpdateVm, VmListQuery } from './vms.schemas.js';
+import type { CreateVm, OwnedVmListQuery, PowerAction, UpdateVm, VmListQuery } from './vms.schemas.js';
 
-/** A VM as the admin area sees it: the mirror row with its host's name. */
+/** A VM as the admin area sees it: the mirror row with its host's name and its owner. */
 export interface VmView {
   id: string;
   hostId: string;
   hostName: string;
+  /** Null: nobody has been given it yet. */
+  ownerId: string | null;
+  ownerEmail: string | null;
   vmid: number;
   name: string;
   status: string;
@@ -55,6 +59,12 @@ export interface VmView {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/**
+ * A VM as its owner sees it in the client area: no host, owner or admin notes
+ * (the description), only the machine itself.
+ */
+export type OwnedVmView = Omit<VmView, 'hostId' | 'hostName' | 'ownerId' | 'ownerEmail' | 'description'>;
 
 /** What one host's sync found. */
 export interface SyncResult {
@@ -111,6 +121,7 @@ const SORT_COLUMNS = {
   status: 'vm.status',
   memoryMib: 'vm.memoryMib',
   host: 'host.name',
+  owner: 'owner.email',
   updatedAt: 'vm.updatedAt',
 } as const;
 
@@ -147,6 +158,7 @@ export class VmsService {
     @InjectRepository(Vm) private readonly vms: Repository<Vm>,
     @InjectRepository(VmSync) private readonly syncs: Repository<VmSync>,
     @InjectRepository(Host) private readonly hostRows: Repository<Host>,
+    @InjectRepository(User) private readonly users: Repository<User>,
     private readonly hosts: HostsService,
     private readonly proxmox: ProxmoxClient,
     private readonly log: VmLogService,
@@ -154,24 +166,62 @@ export class VmsService {
 
   // ------------------------------------------------------------------ reading
 
+  /** Every VM (the admin area). Search matches the name, the VMID and the owner's email. */
   async list(query: VmListQuery): Promise<Page<VmView>> {
-    const qb = this.vms.createQueryBuilder('vm').innerJoinAndSelect('vm.host', 'host');
+    const qb = this.vms.createQueryBuilder('vm').innerJoinAndSelect('vm.host', 'host').leftJoinAndSelect('vm.owner', 'owner');
     if (query.hostId) qb.andWhere('vm.hostId = :hostId', { hostId: query.hostId });
+    if (query.ownerId === 'none') qb.andWhere('vm.ownerId IS NULL');
+    else if (query.ownerId) qb.andWhere('vm.ownerId = :ownerId', { ownerId: query.ownerId });
+    if (query.search) {
+      const vmid = /^\d+$/.test(query.search) ? Number(query.search) : -1;
+      qb.andWhere("(vm.name LIKE :search ESCAPE '!' OR vm.vmid = :vmid OR owner.email LIKE :search ESCAPE '!')", {
+        search: containsPattern(query.search),
+        vmid,
+      });
+    }
+    filterStatus(qb, query.status);
+    const page = await paginate(qb, query, SORT_COLUMNS, 'vm.id');
+    return mapPage(page, toView);
+  }
+
+  async get(id: string): Promise<VmView> {
+    const vm = await this.vms.findOne({ where: { id }, relations: { host: true, owner: true } });
+    if (!vm) throw new NotFoundException('VM not found');
+    return toView(vm);
+  }
+
+  /** The VMs `userId` owns (the client area). Search matches the name and the VMID. */
+  async listOwned(userId: string, query: OwnedVmListQuery): Promise<Page<OwnedVmView>> {
+    const qb = this.vms.createQueryBuilder('vm').where('vm.ownerId = :userId', { userId });
     if (query.search) {
       const vmid = /^\d+$/.test(query.search) ? Number(query.search) : -1;
       qb.andWhere("(vm.name LIKE :search ESCAPE '!' OR vm.vmid = :vmid)", { search: containsPattern(query.search), vmid });
     }
-    if (query.status === 'running') qb.andWhere("vm.status = 'running'");
-    if (query.status === 'stopped') qb.andWhere("vm.status = 'stopped'");
-    if (query.status === 'other') qb.andWhere("vm.status NOT IN ('running', 'stopped')");
-    const page = await paginate(qb, query, SORT_COLUMNS, 'vm.id');
-    return mapPage(page, (vm) => toView(vm, vm.host!.name));
+    filterStatus(qb, query.status);
+    const { host: _h, owner: _o, ...columns } = SORT_COLUMNS;
+    const page = await paginate(qb, query, columns, 'vm.id');
+    return mapPage(page, toOwnedView);
   }
 
-  async get(id: string): Promise<VmView> {
-    const vm = await this.vms.findOne({ where: { id }, relations: { host: true } });
+  /**
+   * One of `userId`'s VMs. Someone else's VM is a 404, the same as one that
+   * doesn't exist, so ids can't be probed.
+   */
+  async getOwned(userId: string, id: string): Promise<OwnedVmView> {
+    return toOwnedView(await this.requireOwned(userId, id));
+  }
+
+  /** Power actions on one of `userId`'s VMs, from the client area. */
+  async powerOwned(userId: string, id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: OwnedVmView; done: boolean }> {
+    await this.requireOwned(userId, id);
+    const { vm, done } = await this.power(id, action, source);
+    return { vm: toOwnedView(vm), done };
+  }
+
+  private async requireOwned(userId: string, id: string): Promise<VmView> {
+    const vm = await this.vms.findOne({ where: { id, ownerId: userId }, relations: { host: true, owner: true } });
     if (!vm) throw new NotFoundException('VM not found');
-    return toView(vm, vm.host!.name);
+    return toView(vm);
   }
 
   /** log_vms for one VM; works after deletion too, since the log keeps no foreign key. */
@@ -281,7 +331,7 @@ export class VmsService {
         if (!config) continue;
         const fields = mirrorFields(summarizeConfig(config, { name: l.name, maxdisk: l.maxdisk }), l);
         if (!before) {
-          const vm = await this.insertOrUpdate({ id: randomUUID(), hostId, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
+          const vm = await this.insertOrUpdate({ id: randomUUID(), hostId, ownerId: null, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
           result.added++;
           await this.log.record({ event: 'discovered', vm, hostName: host.name, source, details: logSummary(vm) });
           continue;
@@ -316,6 +366,8 @@ export class VmsService {
 
   /** Makes a VM on the host. With `start`, starts it after; a failed start doesn't undo the create. */
   async create(body: CreateVm, source: VmChangeSource): Promise<{ vm: VmView; startError: string | null }> {
+    // Checked first: nothing is made on the node for an owner who doesn't exist.
+    const owner = await this.requireUser(body.ownerId);
     const conn = await this.connect(body.hostId);
     const base = `${nodePath(conn.node)}/qemu`;
     let vmid: number;
@@ -328,7 +380,8 @@ export class VmsService {
     }
 
     const vm = await this.refresh(conn, vmid);
-    await this.log.record({ event: 'created', vm, hostName: conn.host.name, source, details: logSummary(vm) });
+    await this.vms.update({ id: vm.id }, { ownerId: owner.id });
+    await this.log.record({ event: 'created', vm, hostName: conn.host.name, source, details: { ...logSummary(vm), owner: owner.email, ownerId: owner.id } });
 
     let startError: string | null = null;
     if (body.start) {
@@ -391,7 +444,7 @@ export class VmsService {
     if (Object.keys(rest).length) {
       await this.log.record({ event: 'updated', vm: after, hostName: conn.host.name, source, details: pending.length ? { ...rest, pending } : rest });
     }
-    return { vm: toView(after, conn.host.name), pending };
+    return { vm: await this.get(id), pending };
   }
 
   /**
@@ -400,7 +453,7 @@ export class VmsService {
    */
   async power(id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: VmView; done: boolean }> {
     const vm = await this.get(id);
-    const conn = await this.connect(vm.hostId);
+    const conn = await this.connect(vm.hostId, source);
     const path = `${nodePath(conn.node)}/qemu/${vm.vmid}/status/${action}`;
     let done: boolean;
     try {
@@ -414,7 +467,7 @@ export class VmsService {
     }
     const after = await this.refresh(conn, vm.vmid);
     await this.log.record({ event: POWER_EVENTS[action], vm: after, hostName: conn.host.name, source, details: { ok: true, done, status: after.status } });
-    return { vm: toView(after, conn.host.name), done };
+    return { vm: await this.get(id), done };
   }
 
   /** Destroys the VM on Proxmox with its disks (it must be stopped), and removes it from the mirror. */
@@ -438,6 +491,45 @@ export class VmsService {
     return vm;
   }
 
+  /**
+   * Gives the VM to a user, or takes it away (null). Only virtman's record
+   * changes: nothing is sent to Proxmox. Logged as `assigned`.
+   */
+  async assignOwner(id: string, ownerId: string | null, source: VmChangeSource): Promise<VmView> {
+    const before = await this.get(id);
+    if (before.ownerId === ownerId) return before;
+    const owner = ownerId ? await this.requireUser(ownerId) : null;
+    await this.vms.update({ id }, { ownerId });
+    await this.log.record({
+      event: 'assigned',
+      vm: before,
+      hostName: before.hostName,
+      source,
+      details: { owner: { from: before.ownerEmail, to: owner?.email ?? null }, ownerId: { from: before.ownerId, to: ownerId } },
+    });
+    return this.get(id);
+  }
+
+  /**
+   * Unassigns every VM a user owns, logging each: called before the user is
+   * deleted (the foreign key would clear them anyway, but silently).
+   */
+  async releaseOwnedBy(user: { id: string; email: string }, source: VmChangeSource): Promise<number> {
+    const owned = await this.vms.find({ where: { ownerId: user.id }, relations: { host: true } });
+    if (!owned.length) return 0;
+    await this.vms.update({ ownerId: user.id }, { ownerId: null });
+    for (const vm of owned) {
+      await this.log.record({
+        event: 'assigned',
+        vm,
+        hostName: vm.host!.name,
+        source,
+        details: { owner: { from: user.email, to: null }, ownerId: { from: user.id, to: null }, reason: 'owner-deleted' },
+      });
+    }
+    return owned.length;
+  }
+
   /** Waits for log writes in flight. */
   flushLogs(): Promise<void> {
     return this.log.flush();
@@ -446,10 +538,22 @@ export class VmsService {
   // ------------------------------------------------------------------ helpers
 
   /** The host's connection, refusing disabled hosts. */
-  private async connect(hostId: string): Promise<Connection> {
+  private async connect(hostId: string, source?: VmChangeSource): Promise<Connection> {
     const host = await this.hosts.get(hostId);
-    if (!host.enabled) throw new BadRequestException(`${host.name} is disabled: enable it to manage its VMs`);
+    if (!host.enabled) {
+      // Owners aren't told about virtman's hosts.
+      throw new BadRequestException(
+        source?.via === 'client' ? "This VM can't be managed right now: try again later" : `${host.name} is disabled: enable it to manage its VMs`,
+      );
+    }
     return this.hosts.connection(hostId);
+  }
+
+  /** A user to own a VM: 422 when there's no such user. */
+  private async requireUser(id: string): Promise<User> {
+    const user = await this.users.findOneBy({ id });
+    if (!user) throw new UnprocessableEntityException({ message: "That user doesn't exist", code: 'unknown-owner' });
+    return user;
   }
 
   /** Reads one VM from Proxmox into the mirror, without logging: the caller logs what it did. */
@@ -472,7 +576,7 @@ export class VmsService {
       await this.vms.update({ id: existing.id }, { ...fields, lastSyncedAt: now, updatedAt: now });
       return Object.assign(existing, fields, { lastSyncedAt: now, updatedAt: now });
     }
-    return this.insertOrUpdate({ id: randomUUID(), hostId: conn.host.id, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
+    return this.insertOrUpdate({ id: randomUUID(), hostId: conn.host.id, ownerId: null, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
   }
 
   /** Inserts a mirror row; if a concurrent sync inserted it first, updates that one instead. */
@@ -483,7 +587,8 @@ export class VmsService {
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       const existing = (await this.vms.findOneBy({ hostId: row.hostId, vmid: row.vmid }))!;
-      const { id: _id, createdAt: _c, ...rest } = row;
+      // The owner is virtman's, not Proxmox's: a sync never changes it.
+      const { id: _id, createdAt: _c, ownerId: _o, owner: _ow, ...rest } = row;
       await this.vms.update({ id: existing.id }, rest);
       return Object.assign(existing, rest);
     }
@@ -526,9 +631,23 @@ function logSummary(vm: Vm | VmView) {
 
 const formatGib = (mib: number) => Math.round((mib / 1024) * 10) / 10;
 
-function toView(vm: Vm, hostName: string): VmView {
-  const { host: _host, ...rest } = vm;
-  return { ...rest, hostName };
+/** A mirror row loaded with its host (and owner, when it has one). */
+function toView(vm: Vm): VmView {
+  const { host, owner, ...rest } = vm;
+  return { ...rest, hostName: host!.name, ownerEmail: owner?.email ?? null };
+}
+
+/** What an owner sees of a VM: a mirror row or an admin view, without the host, owner or notes. */
+function toOwnedView(vm: Vm | VmView): OwnedVmView {
+  const { hostId: _h, ownerId: _o, description: _d, ...rest } = vm;
+  const { host: _hr, owner: _or, hostName: _hn, ownerEmail: _oe, ...owned } = rest as typeof rest & Partial<Pick<Vm, 'host' | 'owner'> & Pick<VmView, 'hostName' | 'ownerEmail'>>;
+  return owned;
+}
+
+function filterStatus(qb: SelectQueryBuilder<Vm>, status: VmListQuery['status']) {
+  if (status === 'running') qb.andWhere("vm.status = 'running'");
+  if (status === 'stopped') qb.andWhere("vm.status = 'stopped'");
+  if (status === 'other') qb.andWhere("vm.status NOT IN ('running', 'stopped')");
 }
 
 function describe(error: unknown): string {

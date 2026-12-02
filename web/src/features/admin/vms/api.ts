@@ -5,51 +5,22 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 
+import { useInvalidateVms, useVm, useVms, vmKeys } from "@/features/vms/api"
+import { adminVmScope } from "@/features/vms/scope"
+import type { Vm } from "@/features/vms/types"
 import { api, queryString } from "@/lib/api"
 import type { Page } from "@/lib/list-params"
 
-/** One NIC of a VM (src/vms/vm-config.ts). */
-export interface VmNic {
-  id: string
-  model: string | null
-  mac: string | null
-  bridge: string | null
-  vlan: number | null
-  firewall: boolean
-  ipv4: string | null
-  gateway: string | null
-  dhcp: boolean
-}
+export { OSTYPES, type PowerAction, type VmNic } from "@/features/vms/types"
 
-/** A QEMU VM from virtman's mirror (src/vms/vms.service.ts). */
-export interface Vm {
-  id: string
+/** A VM as the admin area sees it: the shared Vm plus its host, owner and notes (VmView in src/vms/vms.service.ts). */
+export interface AdminVm extends Vm {
   hostId: string
   hostName: string
-  vmid: number
-  name: string
-  status: string
-  template: boolean
-  cores: number
-  sockets: number
-  memoryMib: number
-  bootDisk: string | null
-  storage: string | null
-  diskMib: number
-  kvm: boolean
-  ostype: string | null
-  onboot: boolean
-  agent: boolean
-  iso: string | null
-  cloudInit: boolean
-  nics: VmNic[]
+  /** Null: nobody has been given it yet. */
+  ownerId: string | null
+  ownerEmail: string | null
   description: string | null
-  uptime: number
-  cpuUsage: number
-  memoryUsedMib: number
-  lastSyncedAt: string
-  createdAt: string
-  updatedAt: string
 }
 
 export interface SyncResult {
@@ -99,50 +70,25 @@ export interface VmLogEntry {
   hostName: string
   actorId: string | null
   actorEmail: string | null
-  via: "admin" | "cli" | "sync"
+  via: "admin" | "client" | "cli" | "sync"
   details: Record<string, unknown> | null
   ip: string | null
   userAgent: string | null
   createdAt: string
 }
 
-export const VM_SORTS = [
-  "name",
-  "vmid",
-  "status",
-  "memoryMib",
-  "host",
-  "updatedAt",
-] as const
+export const VM_SORTS = ["name", "vmid", "status", "memoryMib", "host", "owner", "updatedAt"] as const
 export type VmSort = (typeof VM_SORTS)[number]
-export const VM_FILTERS = ["hostId", "status"] as const
 
-export const OSTYPES = [
-  { value: "l26", label: "Linux (6.x – 2.6 kernel)" },
-  { value: "l24", label: "Linux (2.4 kernel)" },
-  { value: "win11", label: "Windows 11 / Server 2022+" },
-  { value: "win10", label: "Windows 10 / Server 2016–2019" },
-  { value: "win8", label: "Windows 8 / Server 2012" },
-  { value: "win7", label: "Windows 7 / Server 2008 R2" },
-  { value: "wvista", label: "Windows Vista" },
-  { value: "w2k8", label: "Windows Server 2008" },
-  { value: "w2k3", label: "Windows Server 2003" },
-  { value: "w2k", label: "Windows 2000" },
-  { value: "wxp", label: "Windows XP" },
-  { value: "solaris", label: "Solaris" },
-  { value: "other", label: "Other" },
-] as const
-
-export type PowerAction = "start" | "shutdown" | "stop" | "reboot"
 export type IpMode = "none" | "dhcp" | "static"
 
 type Query = Record<string, string | number | undefined>
 
 export const adminVmKeys = {
-  all: ["admin", "vms"] as const,
-  list: (query: Query) => ["admin", "vms", "list", query] as const,
+  all: adminVmScope.key,
+  list: (query: Query) => vmKeys.list(adminVmScope, query),
   sync: (hostId?: string) => ["admin", "vms", "sync", hostId ?? "all"] as const,
-  detail: (id: string) => ["admin", "vms", "detail", id] as const,
+  detail: (id: string) => vmKeys.detail(adminVmScope, id),
   auditLog: (id: string, query: Query) =>
     ["admin", "vms", "detail", id, "audit-log", query] as const,
   options: (hostId: string) => ["admin", "vms", "options", hostId] as const,
@@ -150,20 +96,9 @@ export const adminVmKeys = {
 
 const base = (id: string) => `/admin/vms/${encodeURIComponent(id)}`
 
-export function useAdminVms(query: Query) {
-  return useQuery({
-    queryKey: adminVmKeys.list(query),
-    queryFn: () => api<Page<Vm>>(`/admin/vms${queryString(query)}`),
-    placeholderData: keepPreviousData,
-  })
-}
+export const useAdminVms = (query: Query) => useVms<AdminVm>(adminVmScope, query)
 
-export function useAdminVm(id: string) {
-  return useQuery({
-    queryKey: adminVmKeys.detail(id),
-    queryFn: async () => (await api<{ vm: Vm }>(base(id))).vm,
-  })
-}
+export const useAdminVm = (id: string) => useVm<AdminVm>(adminVmScope, id)
 
 export function useVmAuditLog(id: string, query: Query) {
   return useQuery({
@@ -199,10 +134,7 @@ export function useVmOptions(hostId: string | undefined) {
 }
 
 /** After any change, everything under admin/vms is stale. */
-function useInvalidate() {
-  const queryClient = useQueryClient()
-  return () => void queryClient.invalidateQueries({ queryKey: adminVmKeys.all })
-}
+const useInvalidate = () => useInvalidateVms(adminVmScope)
 
 /** "Sync now": one host, or every enabled host. */
 export function useSyncVms() {
@@ -219,6 +151,8 @@ export function useSyncVms() {
 
 export interface VmInput {
   hostId: string
+  /** Who the VM is for: required, every VM virtman makes belongs to someone. */
+  ownerId: string
   vmid?: number
   name: string
   cores: number
@@ -244,7 +178,7 @@ export function useCreateVm() {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (input: VmInput) =>
-      api<{ vm: Vm; startError: string | null }>("/admin/vms", {
+      api<{ vm: AdminVm; startError: string | null }>("/admin/vms", {
         method: "POST",
         body: { ...input },
       }),
@@ -253,7 +187,7 @@ export function useCreateVm() {
 }
 
 export type VmChanges = Partial<
-  Omit<VmInput, "hostId" | "vmid" | "storage" | "start">
+  Omit<VmInput, "hostId" | "ownerId" | "vmid" | "storage" | "start">
 >
 
 export function useUpdateVm(id: string) {
@@ -261,7 +195,7 @@ export function useUpdateVm(id: string) {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (changes: VmChanges) =>
-      api<{ vm: Vm; pending: string[] }>(base(id), {
+      api<{ vm: AdminVm; pending: string[] }>(base(id), {
         method: "PATCH",
         body: { ...changes },
       }),
@@ -272,18 +206,17 @@ export function useUpdateVm(id: string) {
   })
 }
 
-export function useVmPower(id: string) {
+/** Gives the VM to a user, or unassigns it (null). Nothing changes on Proxmox. */
+export function useAssignVmOwner(id: string) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (action: PowerAction) =>
-      api<{ vm: Vm; done: boolean }>(`${base(id)}/power`, {
-        method: "POST",
-        body: { action },
-      }),
-    onSuccess: ({ vm }) => queryClient.setQueryData(adminVmKeys.detail(id), vm),
-    // A failed action may still have changed the VM's state.
-    onSettled: () => invalidate(),
+    mutationFn: (ownerId: string | null) =>
+      api<{ vm: AdminVm }>(`${base(id)}/owner`, { method: "PUT", body: { ownerId } }),
+    onSuccess: ({ vm }) => {
+      queryClient.setQueryData(adminVmKeys.detail(id), vm)
+      invalidate()
+    },
   })
 }
 

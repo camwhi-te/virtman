@@ -7,10 +7,13 @@ import type { LogListQuery } from '../common/log-list-query.js';
 import { requestContext } from '../common/request-context.js';
 import { LogVm } from './log-vm.entity.js';
 
-/** Who changed a VM, and through what. `actor` is null from the CLI and syncs. */
+/**
+ * Who changed a VM, and through what. `actor` is null from the CLI and syncs.
+ * `client`: the VM's owner, from the client area.
+ */
 export interface VmChangeSource {
   actor: { id: string; email: string } | null;
-  via: 'admin' | 'cli' | 'sync';
+  via: 'admin' | 'client' | 'cli' | 'sync';
 }
 
 export const SYNC_SOURCE: VmChangeSource = { actor: null, via: 'sync' };
@@ -23,6 +26,7 @@ export type VmLogEvent =
   | 'shutdown'
   | 'stopped'
   | 'rebooted'
+  | 'assigned'
   | 'discovered'
   | 'changed-externally'
   | 'vanished';

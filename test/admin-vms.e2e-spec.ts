@@ -14,6 +14,7 @@ describe('Admin: VMs (e2e)', () => {
   let admin: string;
   let user: string;
   let hostId: string;
+  let bobId: string;
 
   const signIn = async (email: string) => {
     const res = await request(app.getHttpServer()).post('/api/auth/sign-in').send({ email, password });
@@ -39,7 +40,7 @@ describe('Admin: VMs (e2e)', () => {
     ({ app, close } = await createTestApp());
     const users = app.get(UsersService);
     await users.create({ email: 'root@example.com', password, role: 'admin' }, { actor: null, via: 'cli' });
-    await users.create({ email: 'bob@example.com', password, role: 'user' }, { actor: null, via: 'cli' });
+    bobId = (await users.create({ email: 'bob@example.com', password, role: 'user' }, { actor: null, via: 'cli' })).id;
     admin = await signIn('root@example.com');
     user = await signIn('bob@example.com');
     const host = await as()
@@ -145,7 +146,7 @@ describe('Admin: VMs (e2e)', () => {
     pve.writes.length = 0;
     const res = await as()
       .post('/vms', {
-        hostId, name: 'db1', cores: 2, memoryMib: 2048, diskGib: 20, storage: 'local', bridge: 'vmbr1', vlan: 30,
+        hostId, ownerId: bobId, name: 'db1', cores: 2, memoryMib: 2048, diskGib: 20, storage: 'local', bridge: 'vmbr1', vlan: 30,
         iso: 'local:iso/debian-13.iso', kvm: false, ipMode: 'static', ipv4: '203.0.113.12/28', gateway: '203.0.113.1',
       })
       .expect(201);
@@ -160,17 +161,26 @@ describe('Admin: VMs (e2e)', () => {
       path: '/nodes/pve/qemu',
       params: expect.objectContaining({ vmid: '101', kvm: '0', scsi0: 'local:20,iothread=1', ide0: 'local:cloudinit', net0: 'virtio,bridge=vmbr1,tag=30,firewall=1' }),
     });
+    expect(res.body.vm).toMatchObject({ ownerId: bobId, ownerEmail: 'bob@example.com' });
     expect((await history(created.id)).map((e) => [e.event, e.via])).toEqual([['created', 'admin']]);
   });
 
   it('refuses a VMID that is taken, with 409', async () => {
-    const res = await as().post('/vms', { hostId, vmid: 100, name: 'dup', storage: 'local', bridge: 'vmbr0' }).expect(409);
+    const res = await as().post('/vms', { hostId, ownerId: bobId, vmid: 100, name: 'dup', storage: 'local', bridge: 'vmbr0' }).expect(409);
     expect(res.body.message).toContain('already exists');
+  });
+
+  it('refuses a VM without an owner, or for a user who doesn\'t exist, before anything reaches Proxmox', async () => {
+    pve.writes.length = 0;
+    await as().post('/vms', { hostId, name: 'x', storage: 'local', bridge: 'vmbr0' }).expect(400);
+    const res = await as().post('/vms', { hostId, ownerId: '00000000-0000-4000-8000-000000000000', name: 'x', storage: 'local', bridge: 'vmbr0' }).expect(422);
+    expect(res.body.message).toContain("doesn't exist");
+    expect(pve.writes).toEqual([]);
   });
 
   it('refuses unsafe values before anything reaches Proxmox', async () => {
     pve.writes.length = 0;
-    await as().post('/vms', { hostId, name: 'x', storage: 'local', bridge: 'vmbr0,tag=5' }).expect(400);
+    await as().post('/vms', { hostId, ownerId: bobId, name: 'x', storage: 'local', bridge: 'vmbr0,tag=5' }).expect(400);
     expect(pve.writes).toEqual([]);
   });
 

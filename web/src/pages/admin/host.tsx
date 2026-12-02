@@ -24,7 +24,7 @@ import { HostLog } from "@/features/admin/hosts/host-log"
 import { HostOverview } from "@/features/admin/hosts/host-overview"
 import { HostNetwork } from "@/features/admin/hosts/network/host-network"
 import { SyncNow } from "@/features/admin/vms/sync-now"
-import { VmsTable } from "@/features/admin/vms/vms-table"
+import { AdminVmsTable } from "@/features/admin/vms/admin-vms-table"
 import { ApiError } from "@/lib/api"
 
 const TABS = ["overview", "vms", "network", "history"] as const
@@ -158,7 +158,7 @@ export default function AdminHostPage() {
         <TabsContent value="vms">
           {/* Mounted only on this tab, so its first visit (not the page's) syncs a never-synced host. */}
           {tab === "vms" ? (
-            <VmsTable hostId={h.id} actions={h.enabled ? <SyncNow hostId={h.id} /> : null} />
+            <AdminVmsTable hostId={h.id} actions={h.enabled ? <SyncNow hostId={h.id} /> : null} />
           ) : null}
         </TabsContent>
         <TabsContent value="network">

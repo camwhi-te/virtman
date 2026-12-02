@@ -2,6 +2,7 @@ import { bootDiskOf, createParams, freeIdeSlot, sizeToMib, summarizeConfig, upda
 import { createVmSchema, updateVmSchema } from './vms.schemas.js';
 
 const HOST = '6f1c2f43-9c1a-4d65-8a55-0f0f6c7a1b2c';
+const OWNER = '0b6e7f1a-3c2d-4e5f-8a9b-1c2d3e4f5a6b';
 
 describe('vm-config', () => {
   const config = {
@@ -61,7 +62,7 @@ describe('vm-config', () => {
 
   it('builds create parameters', () => {
     const body = createVmSchema.parse({
-      hostId: HOST, name: 'web2', storage: 'local', bridge: 'vmbr2', vlan: 30, iso: 'local:iso/debian.iso',
+      hostId: HOST, ownerId: OWNER, name: 'web2', storage: 'local', bridge: 'vmbr2', vlan: 30, iso: 'local:iso/debian.iso',
       kvm: false, ipMode: 'static', ipv4: '203.0.113.12/28', gateway: '203.0.113.1', memoryMib: 2048, diskGib: 20,
     });
     expect(createParams(body, 105)).toEqual({
@@ -101,7 +102,7 @@ describe('vm-config', () => {
 });
 
 describe('VM schemas', () => {
-  const base = { hostId: HOST, name: 'web1', storage: 'local', bridge: 'vmbr0' };
+  const base = { hostId: HOST, ownerId: OWNER, name: 'web1', storage: 'local', bridge: 'vmbr0' };
 
   it('refuses values that would add options to a Proxmox option string', () => {
     for (const bad of [{ bridge: 'vmbr0,tag=5' }, { storage: 'local,format=raw' }, { iso: 'local:iso/a.iso,media=disk' }, { name: 'a,b' }]) {

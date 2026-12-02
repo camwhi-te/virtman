@@ -12,6 +12,7 @@ import { diff, UserLogService, type ChangeSource } from '../users/user-log.servi
 import { normalizeEmail, UsersRepository, type GuardedWriteResult } from '../users/users.repository.js';
 import type { CreateUser, UpdateUser, UserListQuery } from '../users/users.schemas.js';
 import { UsersService } from '../users/users.service.js';
+import { VmsService } from '../vms/vms.service.js';
 
 /** A user as management screens show them: the account plus where they're signed in. */
 export interface AccountView extends PublicUser {
@@ -55,6 +56,7 @@ export class AccountsService {
     private readonly sessionLog: SessionLogService,
     private readonly sessions: SessionService,
     private readonly passwordHasher: PasswordHasher,
+    private readonly vms: VmsService,
     @InjectRepository(Session) private readonly sessionRows: Repository<Session>,
   ) {}
 
@@ -124,13 +126,15 @@ export class AccountsService {
   async delete(id: string, source: ManagementSource): Promise<AccountView> {
     if (id === source.actor?.id) throw new BadRequestException("You can't delete your own account");
     const user = await this.get(id);
+    // Their VMs stay, unassigned, each logged to log_vms (the foreign key alone would clear them silently).
+    const releasedVms = await this.vms.releaseOwnedBy(user, { actor: source.actor, via: source.via === 'cli' ? 'cli' : 'admin' });
     // Sessions go with the row (ON DELETE CASCADE).
     assertDone(await this.users.delete(id), 'delete');
     await this.userLog.record({
       event: 'deleted',
       user,
       source,
-      details: { role: user.role, activeSessions: user.activeSessions },
+      details: { role: user.role, activeSessions: user.activeSessions, ...(releasedVms ? { releasedVms } : {}) },
     });
     return user;
   }

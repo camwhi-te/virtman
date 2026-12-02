@@ -3,6 +3,7 @@ import { listQuerySchema } from '../common/list-query.js';
 import { hostIdSchema } from '../hosts/hosts.schemas.js';
 import { ipv4Schema } from '../hosts/network/network.schemas.js';
 import { formatIpv4, parseCidr } from '../hosts/network/ipv4.js';
+import { userIdSchema } from '../users/users.schemas.js';
 
 /*
  * Values that end up inside Proxmox option strings (`net0: virtio,bridge=…`)
@@ -81,6 +82,8 @@ function staticNeedsAddress(body: { ipMode?: string; ipv4?: string | null }, ctx
 export const createVmSchema = z
   .object({
     hostId: hostIdSchema,
+    /** The user it's made for: every VM virtman creates belongs to someone. */
+    ownerId: userIdSchema,
     /** Absent: the cluster's next free VMID. */
     vmid: vmidSchema.optional(),
     name: vmNameSchema,
@@ -140,14 +143,29 @@ export const powerSchema = z.object({ action: z.enum(POWER_ACTIONS) }).strict();
 
 export const VM_STATUS_FILTERS = ['running', 'stopped', 'other'] as const;
 
-export const vmListQuerySchema = listQuerySchema(['name', 'vmid', 'status', 'memoryMib', 'host', 'updatedAt'], {
+/** The admin list: every VM. `ownerId=none` is the VMs nobody has been given. */
+export const vmListQuerySchema = listQuerySchema(['name', 'vmid', 'status', 'memoryMib', 'host', 'owner', 'updatedAt'], {
   sort: 'name',
   order: 'asc',
 }).extend({
   hostId: hostIdSchema.optional(),
+  ownerId: z.union([userIdSchema, z.literal('none')]).optional(),
   status: z.enum(VM_STATUS_FILTERS).optional(),
 });
 export type VmListQuery = z.infer<typeof vmListQuerySchema>;
+
+/** The client area's list: the caller's own VMs, with nothing about hosts or owners to sort or filter by. */
+export const ownedVmListQuerySchema = listQuerySchema(['name', 'vmid', 'status', 'memoryMib', 'updatedAt'], {
+  sort: 'name',
+  order: 'asc',
+}).extend({
+  status: z.enum(VM_STATUS_FILTERS).optional(),
+});
+export type OwnedVmListQuery = z.infer<typeof ownedVmListQuerySchema>;
+
+/** Gives a VM to a user, or takes it away (null). */
+export const assignOwnerSchema = z.object({ ownerId: userIdSchema.nullable() }).strict();
+export type AssignOwner = z.infer<typeof assignOwnerSchema>;
 
 /** Sync one host, or every enabled host when absent. */
 export const syncSchema = z.object({ hostId: hostIdSchema.optional() }).strict();

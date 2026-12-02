@@ -15,6 +15,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
 import { useAdminHosts } from "@/features/admin/hosts/api"
+import { useAdminUser } from "@/features/admin/users/api"
 import { useCreateVm } from "@/features/admin/vms/api"
 import { VmForm } from "@/features/admin/vms/vm-form"
 
@@ -23,6 +24,9 @@ export default function AdminNewVmPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const hosts = useAdminHosts({ pageSize: 100, sort: "name", order: "asc", status: "enabled" })
+  // From a user's page: the VM is for them.
+  const ownerParam = searchParams.get("owner") ?? ""
+  const owner = useAdminUser(ownerParam)
 
   const back = (
     <Link
@@ -40,7 +44,7 @@ export default function AdminNewVmPage() {
     />
   )
 
-  if (hosts.isPending) {
+  if (hosts.isPending || (ownerParam && owner.isPending)) {
     return (
       <div role="status" aria-label="Loading hosts…">
         {back}
@@ -82,18 +86,19 @@ export default function AdminNewVmPage() {
           <VmForm
             hosts={items}
             initialHostId={items.some((h) => h.id === requested) ? requested! : items[0].id}
+            initialOwner={owner.data ? { id: owner.data.id, email: owner.data.email } : null}
             pending={create.isPending}
             error={create.error}
             submitLabel={create.isPending ? "Creating…" : "Create VM"}
-            onSubmit={({ hostId, ...values }) =>
+            onSubmit={(values) =>
               create.mutate(
-                { hostId, ...values },
+                values,
                 {
                   onSuccess: ({ vm, startError }) => {
                     toast.add(
                       startError
                         ? { title: "VM created, but it didn't start", description: `${vm.name}: ${startError}`, type: "warning" }
-                        : { title: "VM created", description: `${vm.name} (${vm.vmid}) on ${vm.hostName}.`, type: "success" }
+                        : { title: "VM created", description: `${vm.name} (${vm.vmid}) on ${vm.hostName}, for ${vm.ownerEmail}.`, type: "success" }
                     )
                     void navigate(`/admin/vms/${vm.id}`, { replace: true })
                   },

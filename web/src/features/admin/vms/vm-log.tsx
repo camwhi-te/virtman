@@ -12,8 +12,8 @@ import {
   type LogSort,
 } from "../log-view"
 import { describeChanges } from "../users/log-events"
+import { describeNic, formatMib } from "@/features/vms/vm-badges"
 import { useVmAuditLog, type VmLogEntry, type VmNic } from "./api"
-import { describeNic, formatMib } from "./vm-badges"
 
 export const VM_EVENTS: Record<string, EventInfo> = {
   created: { label: "Created", tone: "good" },
@@ -22,6 +22,7 @@ export const VM_EVENTS: Record<string, EventInfo> = {
   shutdown: { label: "Shut down", tone: "neutral" },
   stopped: { label: "Stopped", tone: "warn" },
   rebooted: { label: "Rebooted", tone: "neutral" },
+  assigned: { label: "Owner changed", tone: "neutral" },
   deleted: { label: "Deleted", tone: "bad" },
   discovered: { label: "Found by sync", tone: "neutral" },
   "changed-externally": { label: "Changed outside virtman", tone: "warn" },
@@ -50,6 +51,8 @@ const FIELD_LABELS: Record<string, string> = {
   pending: "Applies after restart",
   error: "Error",
   alreadyGone: "Already gone from the node",
+  owner: "Owner",
+  reason: "Why",
 }
 
 const MIB_FIELDS = new Set(["memoryMib", "diskMib"])
@@ -61,8 +64,15 @@ function readable(details: Record<string, unknown>): Record<string, unknown> {
     if (field === "nics" && Array.isArray(value)) return (value as VmNic[]).map((n) => `${n.id}: ${describeNic(n)}`)
     return value
   }
+  const shown = { ...details }
+  delete shown.ownerId // the email says who; the id is for queries
+  if (shown.owner && typeof shown.owner === "object") {
+    const { from, to } = shown.owner as { from: unknown; to: unknown }
+    shown.owner = { from: from ?? "nobody", to: to ?? "nobody" }
+  }
+  if (shown.reason === "owner-deleted") shown.reason = "The owner's account was deleted"
   return Object.fromEntries(
-    Object.entries(details).map(([field, value]) => {
+    Object.entries(shown).map(([field, value]) => {
       if (value && typeof value === "object" && "to" in value) {
         const { from, to } = value as { from: unknown; to: unknown }
         return [field, { from: show(field, from), to: show(field, to) }]
@@ -104,6 +114,7 @@ export function VmLog({ vmId }: { vmId: string }) {
           <span>
             {entry.actorEmail}
             {entry.via === "sync" ? <span className="text-muted-foreground"> (sync)</span> : null}
+            {entry.via === "client" ? <span className="text-muted-foreground"> (owner, client area)</span> : null}
           </span>
         ) : (
           <span className="text-muted-foreground">
@@ -121,7 +132,7 @@ export function VmLog({ vmId }: { vmId: string }) {
       query={query}
       columns={columns}
       events={VM_EVENTS}
-      searchPlaceholder="Search admin email or IP…"
+      searchPlaceholder="Search email or IP…"
     />
   )
 }

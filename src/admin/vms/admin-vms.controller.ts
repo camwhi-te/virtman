@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ConfigService } from '@nestjs/config';
@@ -8,12 +8,14 @@ import { hostIdSchema } from '../../hosts/hosts.schemas.js';
 import type { PublicUser } from '../../users/user.entity.js';
 import type { VmChangeSource } from '../../vms/vm-log.service.js';
 import {
+  assignOwnerSchema,
   createVmSchema,
   powerSchema,
   syncSchema,
   updateVmSchema,
   vmIdSchema,
   vmListQuerySchema,
+  type AssignOwner,
   type CreateVm,
   type PowerAction,
   type UpdateVm,
@@ -38,7 +40,7 @@ export class AdminVmsController {
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  /** `?page&pageSize&sort=name|vmid|status|memoryMib|host|updatedAt&order&search&hostId&status=running|stopped|other` */
+  /** `?page&pageSize&sort=name|vmid|status|memoryMib|host|owner|updatedAt&order&search&hostId&ownerId=<uuid>|none&status=running|stopped|other` */
   @Get('vms')
   list(@Query({ schema: vmListQuerySchema }) query: VmListQuery) {
     return this.vms.list(query);
@@ -74,6 +76,12 @@ export class AdminVmsController {
   @Patch('vms/:id')
   update(@Param('id', idParam) id: string, @Body({ schema: updateVmSchema }) body: UpdateVm, @CurrentUser() user: PublicUser) {
     return this.vms.update(id, body, actor(user));
+  }
+
+  /** `{ ownerId: <user id> | null }`: whose client area lists the VM. Only virtman's record changes. */
+  @Put('vms/:id/owner')
+  async assignOwner(@Param('id', idParam) id: string, @Body({ schema: assignOwnerSchema }) body: AssignOwner, @CurrentUser() user: PublicUser) {
+    return { vm: await this.vms.assignOwner(id, body.ownerId, actor(user)) };
   }
 
   /** `{ action: start|shutdown|stop|reboot }` */

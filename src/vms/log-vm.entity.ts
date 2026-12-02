@@ -4,7 +4,8 @@ import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
  * Append-only history of VMs: what virtman did to them (created, updated,
  * power actions, deleted) and what syncs found changed outside virtman
  * (discovered, changed-externally, vanished). No foreign keys, so the
- * history outlives the VM, its mirror row and the host.
+ * history outlives the VM, its mirror row and the host. `assigned` records
+ * a change of owner (`{ owner: { from, to } }`, emails, with the ids).
  */
 @Entity('log_vms')
 @Index('idx_log_vms_vm_created', ['vmId', 'createdAt'])
@@ -40,7 +41,7 @@ export class LogVm {
   @Column({ name: 'actor_email', type: 'varchar', length: 254, nullable: true })
   actorEmail: string | null;
 
-  /** `admin`, `cli`, or `sync` (the background worker or "Sync now"). */
+  /** `admin`, `client` (the VM's owner), `cli`, or `sync` (the background worker or "Sync now"). */
   @Column({ type: 'varchar', length: 16 })
   via: string;
 

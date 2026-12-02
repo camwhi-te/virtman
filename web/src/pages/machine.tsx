@@ -1,0 +1,37 @@
+import { useParams } from "react-router"
+
+import { useVm } from "@/features/vms/api"
+import { clientVmScope } from "@/features/vms/scope"
+import { VmHeader, VmPage, VmTabs } from "@/features/vms/vm-page"
+import { VmHardwareCard, VmOverviewGrid, VmRecordCard, VmRuntimeCard } from "@/features/vms/vm-overview"
+import { VmPowerActions } from "@/features/vms/vm-power-actions"
+
+/** One of the user's own VMs: the same page as the admin area's, without what only admins can do. */
+export default function MachinePage() {
+  const { id = "" } = useParams()
+  const query = useVm(clientVmScope, id)
+  return (
+    <VmPage scope={clientVmScope} query={query}>
+      {(vm) => (
+        <>
+          <VmHeader vm={vm} actions={<VmPowerActions scope={clientVmScope} vm={vm} />} />
+          <VmTabs
+            tabs={[
+              {
+                value: "overview",
+                label: "Overview",
+                content: (
+                  <VmOverviewGrid>
+                    <VmRuntimeCard vm={vm} />
+                    <VmHardwareCard vm={vm} />
+                    <VmRecordCard vm={vm} />
+                  </VmOverviewGrid>
+                ),
+              },
+            ]}
+          />
+        </>
+      )}
+    </VmPage>
+  )
+}

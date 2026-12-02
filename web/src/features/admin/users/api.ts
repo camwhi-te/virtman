@@ -67,6 +67,7 @@ export function useAdminUser(id: string) {
   return useQuery({
     queryKey: adminUserKeys.detail(id),
     queryFn: async () => (await api<{ user: AdminUser }>(base(id))).user,
+    enabled: !!id,
   })
 }
 

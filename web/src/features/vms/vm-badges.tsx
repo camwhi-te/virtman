@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import type { Vm, VmNic } from "./api"
+import type { Vm, VmNic } from "./types"
 
 const STATUS: Record<string, { label: string; lamp: string }> = {
   running: { label: "Running", lamp: "bg-online" },

@@ -1,5 +1,5 @@
 import { MonitorIcon, SearchXIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { Link } from "react-router"
 
 import { DataTable, type Column } from "@/components/data-table/data-table"
@@ -21,8 +21,9 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { listQuery, useListParams } from "@/lib/list-params"
-import { useAdminHosts } from "../hosts/api"
-import { VM_FILTERS, VM_SORTS, useAdminVms, type Vm, type VmSort } from "./api"
+import { useVms } from "./api"
+import type { VmScope } from "./scope"
+import { VM_BASE_SORTS, type Vm } from "./types"
 import {
   VmStatusBadge,
   describeNic,
@@ -37,42 +38,61 @@ const STATUS_OPTIONS = [
   { value: "other", label: "Other" },
 ]
 
+/** A filter dropdown an area adds to the toolbar; `name` is its query parameter. */
+export interface VmTableFilter {
+  name: string
+  label: string
+  allLabel: string
+  options: { value: string; label: string }[]
+}
+
 /**
- * VMs from virtman's mirror: searchable, filterable, sorted and paged on the
- * server. With `hostId` it shows one host's VMs (no host column or filter):
- * the host page's VMs tab. Without, every host's: the admin VMs page.
+ * VMs, searchable, filterable, sorted and paged on the server: the one VM
+ * table for both areas. It shows what every VM has (name, VMID, status,
+ * hardware, network, uptime) and links each to its page in `scope`. An area
+ * adds its own columns (after VMID), filters and fixed query parameters: the
+ * admin area's host and owner, for example.
  */
-export function VmsTable({
-  hostId,
+export function VmsTable<T extends Vm>({
+  scope,
+  columns: extraColumns = [],
+  filters = [],
+  query: fixed = {},
+  prefix = "",
+  searchPlaceholder = "Search name or VMID…",
   actions,
   empty,
 }: {
-  hostId?: string
+  scope: VmScope
+  /** Area-specific columns, shown after the VMID. A `sortKey` must be one the API sorts by. */
+  columns?: Column<T, string>[]
+  filters?: VmTableFilter[]
+  /** Always sent, e.g. `{ hostId }` on a host's page. */
+  query?: Record<string, string>
+  /** Keeps the table's URL parameters apart from the page's (tabs). */
+  prefix?: string
+  searchPlaceholder?: string
   /** Toolbar buttons on the right (sync, new VM). */
   actions?: ReactNode
   /** What to show when there are no VMs at all. */
   empty?: ReactNode
 }) {
-  const list = useListParams({
-    sorts: VM_SORTS,
+  const sorts = useMemo(
+    () => [...VM_BASE_SORTS, ...extraColumns.flatMap((c) => (c.sortKey ? [c.sortKey] : []))],
+    [extraColumns]
+  )
+  const filterNames = useMemo(() => ["status", ...filters.map((f) => f.name)], [filters])
+  const list = useListParams<string, string>({
+    sorts,
     defaultSort: "name",
     defaultOrder: "asc",
-    filters: VM_FILTERS,
-    // On the host page the table shares the URL with the page's tabs.
-    prefix: hostId ? "vm." : "",
+    filters: filterNames,
+    prefix,
   })
   const { params } = list
-  const query = useAdminVms({
-    ...listQuery(params),
-    ...(hostId ? { hostId } : {}),
-  })
-  const hosts = useAdminHosts({ pageSize: 100, sort: "name", order: "asc" })
-  const hostOptions = (hosts.data?.items ?? []).map((h) => ({
-    value: h.id,
-    label: h.name,
-  }))
+  const query = useVms<T>(scope, { ...listQuery(params), ...fixed })
 
-  const columns: Column<Vm, VmSort>[] = [
+  const columns: Column<T, string>[] = [
     {
       id: "name",
       header: "Name",
@@ -80,7 +100,7 @@ export function VmsTable({
       cell: (vm) => (
         <span className="flex items-center gap-2">
           <Link
-            to={`/admin/vms/${vm.id}`}
+            to={scope.vmPath(vm.id)}
             className="font-medium underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {vm.name}
@@ -96,23 +116,7 @@ export function VmsTable({
       className: "font-mono text-xs tabular-nums",
       cell: (vm) => vm.vmid,
     },
-    ...(hostId
-      ? []
-      : [
-          {
-            id: "host",
-            header: "Host",
-            sortKey: "host",
-            cell: (vm) => (
-              <Link
-                to={`/admin/hosts/${vm.hostId}?tab=vms`}
-                className="underline-offset-4 hover:underline"
-              >
-                {vm.hostName}
-              </Link>
-            ),
-          } satisfies Column<Vm, VmSort>,
-        ]),
+    ...extraColumns,
     {
       id: "status",
       header: "Status",
@@ -191,24 +195,26 @@ export function VmsTable({
     },
   ]
 
+  const noun = scope.noun.toLowerCase()
   return (
     <div className="flex flex-col gap-4">
       <TableToolbar actions={actions}>
         <TableSearch
-          label="Search VMs by name or VMID"
-          placeholder="Search name or VMID…"
+          label={`Search ${noun}`}
+          placeholder={searchPlaceholder}
           value={params.search}
           onSearch={list.setSearch}
         />
-        {hostId ? null : (
+        {filters.map((f) => (
           <TableFilter
-            label="Filter by host"
-            allLabel="All hosts"
-            value={params.filters.hostId}
-            options={hostOptions}
-            onChange={(v) => list.setFilter("hostId", v)}
+            key={f.name}
+            label={f.label}
+            allLabel={f.allLabel}
+            value={params.filters[f.name]}
+            options={f.options}
+            onChange={(v) => list.setFilter(f.name, v)}
           />
-        )}
+        ))}
         <TableFilter
           label="Filter by status"
           allLabel="Any status"
@@ -225,14 +231,14 @@ export function VmsTable({
 
       {query.isError && !query.data ? (
         <SectionError
-          title="VMs couldn't be loaded"
+          title={`${scope.noun} couldn't be loaded`}
           error={query.error}
           onRetry={() => void query.refetch()}
         />
       ) : (
         <>
           <DataTable
-            label="VMs"
+            label={scope.noun}
             columns={columns}
             rows={query.data?.items}
             rowKey={(vm) => vm.id}
@@ -248,7 +254,7 @@ export function VmsTable({
                     <EmptyMedia variant="icon">
                       <SearchXIcon />
                     </EmptyMedia>
-                    <EmptyTitle>No VMs match</EmptyTitle>
+                    <EmptyTitle>{`No ${noun} match`}</EmptyTitle>
                     <EmptyDescription>
                       Try another search, or clear the filters.
                     </EmptyDescription>
@@ -262,7 +268,7 @@ export function VmsTable({
               ) : params.page > 1 ? (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>No VMs on this page</EmptyTitle>
+                    <EmptyTitle>{`No ${noun} on this page`}</EmptyTitle>
                   </EmptyHeader>
                 </Empty>
               ) : (
@@ -272,12 +278,7 @@ export function VmsTable({
                       <EmptyMedia variant="icon">
                         <MonitorIcon />
                       </EmptyMedia>
-                      <EmptyTitle>No VMs</EmptyTitle>
-                      <EmptyDescription>
-                        {hostId
-                          ? "This host has no QEMU VMs, or it hasn't been synced yet."
-                          : "No host has QEMU VMs, or they haven't been synced yet."}
-                      </EmptyDescription>
+                      <EmptyTitle>{`No ${noun}`}</EmptyTitle>
                     </EmptyHeader>
                   </Empty>
                 ))
@@ -286,7 +287,7 @@ export function VmsTable({
           />
           {query.data ? (
             <TablePagination
-              noun="VMs"
+              noun={noun}
               page={query.data.page}
               pageSize={query.data.pageSize}
               total={query.data.total}

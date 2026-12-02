@@ -8,16 +8,17 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 
+/** The client area's list before anything has been assigned to the user. */
 export function MachinesEmpty() {
   return (
-    <Empty className="border border-dashed">
+    <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <ServerIcon />
         </EmptyMedia>
         <EmptyTitle>No machines yet</EmptyTitle>
         <EmptyDescription>
-          Virtual machines you create or import will be listed here, with their host and status.
+          Virtual machines assigned to you will be listed here, with their status and hardware.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

@@ -24,9 +24,10 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { formatMib } from "@/features/vms/vm-badges"
 import { describeAdminError, isConflict } from "../describe-error"
-import { OSTYPES, useVmOptions, type IpMode, type Vm, type VmInput } from "./api"
-import { formatMib } from "./vm-badges"
+import { UserPicker, type PickedUser } from "../users/user-picker"
+import { OSTYPES, useVmOptions, type AdminVm, type IpMode, type VmInput } from "./api"
 
 // Mirrors src/vms/vms.schemas.ts, which also refuses `,` and `=` in what goes into Proxmox's option strings.
 const VM_NAME =
@@ -79,10 +80,7 @@ const vmFormSchema = z.object({
   description: z.string().max(8000, "Use at most 8000 characters."),
 })
 
-export type VmFormValues = Omit<VmInput, "hostId" | "vmid"> & {
-  hostId: string
-  vmid?: number
-}
+export type VmFormValues = Omit<VmInput, "vmid"> & { vmid?: number }
 
 const NONE = "__none__"
 
@@ -95,6 +93,7 @@ export function VmForm({
   vm,
   hosts,
   initialHostId,
+  initialOwner,
   pending,
   error,
   submitLabel,
@@ -102,10 +101,12 @@ export function VmForm({
   footer,
 }: {
   /** Editing this VM; absent when creating. */
-  vm?: Vm
+  vm?: AdminVm
   /** Hosts to create on (enabled ones). Unused when editing. */
   hosts?: { id: string; name: string }[]
   initialHostId?: string
+  /** Who a new VM is for, chosen beforehand (from a user's page). Unused when editing: the owner card changes it. */
+  initialOwner?: PickedUser | null
   pending: boolean
   error: unknown
   submitLabel: string
@@ -127,6 +128,8 @@ export function VmForm({
   const [onboot, setOnboot] = useState(vm?.onboot ?? false)
   const [agent, setAgent] = useState(vm?.agent ?? true)
   const [start, setStart] = useState(false)
+  const [owner, setOwner] = useState<PickedUser | null>(initialOwner ?? null)
+  const ownerId = useId()
   const [selectErrors, setSelectErrors] = useState<Record<string, string>>({})
 
   // Defaults from the host once its options arrive: the first storage and bridge.
@@ -138,6 +141,7 @@ export function VmForm({
   const { errors, formProps } = useSchemaForm(vmFormSchema, (values, { setFieldError }) => {
     const missing: Record<string, string> = {}
     if (!hostId) missing.hostId = "Choose a host."
+    if (!editing && !owner) missing.ownerId = "Choose who the VM is for."
     if (!editing && !effectiveStorage) missing.storage = "This host has no storage for VM disks."
     if (!effectiveBridge) missing.bridge = "Choose a bridge for the network card."
     setSelectErrors(missing)
@@ -152,6 +156,7 @@ export function VmForm({
     }
     onSubmit({
       hostId,
+      ownerId: owner?.id ?? vm?.ownerId ?? "",
       vmid: values.vmid ?? undefined,
       name: values.name,
       cores: values.cores,
@@ -183,6 +188,37 @@ export function VmForm({
     <form {...formProps}>
       <FieldGroup>
         <FormAlert>{serverError}</FormAlert>
+
+        {editing ? null : (
+          <FieldSet>
+            <FieldLegend>Owner</FieldLegend>
+            <Field data-invalid={selectErrors.ownerId ? true : undefined}>
+              <UserPicker
+                value={owner}
+                onChange={(next) => {
+                  setOwner(next)
+                  setSelectErrors((current) => {
+                    const next = { ...current }
+                    delete next.ownerId
+                    return next
+                  })
+                }}
+                invalid={!!selectErrors.ownerId}
+                describedBy={`${ownerId}-description`}
+                label="Owner: search users by email"
+              />
+              {selectErrors.ownerId ? (
+                <FieldError id={`${ownerId}-description`}>{selectErrors.ownerId}</FieldError>
+              ) : (
+                <FieldDescription id={`${ownerId}-description`}>
+                  {owner
+                    ? `For ${owner.email}: it's listed in their client area, where they can start, stop and reboot it.`
+                    : "The user it's for. It's listed in their client area, where they can start, stop and reboot it."}
+                </FieldDescription>
+              )}
+            </Field>
+          </FieldSet>
+        )}
 
         <FieldSet>
           <FieldLegend>Identity</FieldLegend>

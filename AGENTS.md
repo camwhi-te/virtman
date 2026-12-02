@@ -39,3 +39,12 @@ When a task depends on how the app behaves in production - an error users hit, a
 
 - The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
 - Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+
+## One UI for the admin and client areas
+
+The admin area (`/admin`, every record) and the client area (`/`, the signed-in user's own records) show many of the same things. Each piece of UI is written once and used by both; never copy a component into the other area.
+
+- Shared components live in `web/src/features/<thing>/` (e.g. `web/src/features/vms/`), not under `features/admin/`. They take a scope (`VmScope` in `features/vms/scope.ts`: API path, query-key root, links, wording) instead of hard-coding an area, and type their props with the base shape both APIs return (`Vm`); the admin type extends it (`AdminVm`).
+- What only one area can do stays in that area's folder (`features/admin/vms/`: edit form, delete, owner, host) and is passed into the shared component as columns, filters, menu items, cards or tabs. Prefer composition (slots, children, compound pieces like `VmPage` + `VmHeader` + `VmTabs`) over boolean `isAdmin` props.
+- On the server, one service implements both (`VmsService`); the client controller (`src/vms/owned/`) scopes every query by owner and answers 404 for anyone else's record, and returns a projection without admin-only fields (`OwnedVmView`).
+- When adding a client-area feature, look for the admin version first and extract it into a shared component rather than writing a second one.
