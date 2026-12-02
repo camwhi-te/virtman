@@ -9,10 +9,10 @@
  */
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { validateEnv } from '../config/env.js';
+import { validateDatabaseEnv } from '../config/env.js';
 import { dataSourceOptions } from './data-source-options.js';
 
 export default new DataSource({
-  ...dataSourceOptions(validateEnv(process.env)),
+  ...dataSourceOptions(validateDatabaseEnv(process.env)),
   migrationsRun: false,
 });

@@ -1,8 +1,4 @@
-/** How a log_* event reads in the UI, and whether it's worth noticing. */
-export interface EventInfo {
-  label: string
-  tone: "neutral" | "good" | "warn" | "bad"
-}
+import type { EventInfo } from "../log-view"
 
 export const SESSION_EVENTS: Record<string, EventInfo> = {
   "sign-in": { label: "Signed in", tone: "good" },
@@ -33,21 +29,17 @@ const REASONS: Record<string, string> = {
 
 export const describeReason = (reason: string) => REASONS[reason] ?? reason
 
-export function eventInfo(events: Record<string, EventInfo>, event: string): EventInfo {
-  return events[event] ?? { label: event, tone: "neutral" }
-}
-
-export const eventOptions = (events: Record<string, EventInfo>) =>
-  Object.entries(events).map(([value, { label }]) => ({ value, label }))
-
 const FIELD_LABELS: Record<string, string> = { email: "Email", role: "Role", disabled: "Disabled" }
 
 /** `{ role: { from: "user", to: "admin" } }` → ["Role: user → admin"]. */
-export function describeChanges(details: Record<string, unknown> | null): string[] {
+export function describeChanges(
+  details: Record<string, unknown> | null,
+  labels: Record<string, string> = FIELD_LABELS
+): string[] {
   if (!details) return []
   const lines: string[] = []
   for (const [field, value] of Object.entries(details)) {
-    const label = FIELD_LABELS[field] ?? field
+    const label = labels[field] ?? field
     if (value && typeof value === "object" && "to" in value) {
       const { from, to } = value as { from: unknown; to: unknown }
       lines.push(from === null || from === undefined ? `${label}: ${show(to)}` : `${label}: ${show(from)} → ${show(to)}`)
@@ -62,6 +54,8 @@ export function describeChanges(details: Record<string, unknown> | null): string
 
 function show(value: unknown): string {
   if (typeof value === "boolean") return value ? "yes" : "no"
+  if (value === null || value === undefined) return "none"
   if (typeof value === "string" || typeof value === "number") return String(value)
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "none"
   return JSON.stringify(value)
 }

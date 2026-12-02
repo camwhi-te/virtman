@@ -74,6 +74,27 @@ $ bun run cli --help
 
 Nothing can leave the app without an enabled admin: demoting, disabling or deleting the last one is refused, in the CLI and the API alike. Every change goes to `log_users`, and ended sessions also go to `log_sessions`.
 
+## Proxmox hosts
+
+Admins manage the Proxmox VE nodes virtman talks to at `/admin/hosts` (API: `/api/admin/hosts`). A host is one node, reached through its API (`https://<node>:8006`) with an API token. Group hosts with tags.
+
+- **Secrets.** Token secrets are encrypted at rest (AES-256-GCM) with `HOSTS_ENCRYPTION_KEY`, which is required: `openssl rand -base64 32`. They are write-only, so neither the API nor the CLI ever returns one. If the key changes, every secret has to be entered again.
+- **Certificates.** A Proxmox node's own certificate is self-signed, so pin its SHA-256 fingerprint. A pinned host accepts that exact certificate and nothing else. An unpinned host must present a CA-trusted certificate for its hostname. virtman checks the certificate before it sends the token.
+- **Connection checks.** Adding a host, or changing how it's reached (address, token, pin), checks the API first. If the check fails, nothing is saved unless you choose *Save anyway* (`force`). "Test connection" checks the saved settings again.
+- **Removing** a host deletes only virtman's record and its tags. Nothing is sent to the node, and its API token stays valid there.
+- **History.** Every change, secret replacement and connection test goes to `log_hosts`, including from the CLI. The history is kept after a host is removed.
+
+```bash
+$ pveum user token add root@pam virtman --privsep 0       # on the node: make a token
+$ bun run cli host:cert pve1.lan                           # see the certificate to pin
+$ bun run cli host:add --name pve1 --url pve1.lan --token-id 'root@pam!virtman' --tag prod
+                                                           # asks for the secret; offers to pin an untrusted certificate
+$ bun run cli host:list --tag prod --health failing
+$ bun run cli host:test pve1                               # exit code 1 if it fails
+$ bun run cli host:update pve1 --secret | --fingerprint <sha256> | --unpin | --tag a --tag b | --disable
+$ bun run cli host:delete pve1 [--yes]
+```
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

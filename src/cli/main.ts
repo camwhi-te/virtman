@@ -6,8 +6,19 @@ import 'reflect-metadata';
 import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
 import { AccountsService } from '../accounts/accounts.service.js';
+import { HostsService } from '../hosts/hosts.service.js';
 import { UsersService } from '../users/users.service.js';
 import { CliModule } from './cli.module.js';
+import {
+  addHost,
+  deleteHost,
+  listHosts,
+  showCertificate,
+  showHost,
+  testHost,
+  updateHost,
+  type HostServices,
+} from './host.commands.js';
 import { createPrompter } from './prompt.js';
 import {
   CliError,
@@ -48,6 +59,39 @@ Commands:
   user:delete <id|email>      Delete a user and their sessions (history stays in log_*)
       -y, --yes               Don't ask to confirm
 
+  host:add                    Add a Proxmox host (one node). The connection is checked first;
+                              the token secret is always asked for, never a flag.
+      --name <name>  --url <host[:port]>  --token-id <user@realm!name>   Asked when absent
+      --fingerprint <sha256>  Pin the API's certificate (Proxmox's own is self-signed)
+      --tag <tag>             Repeat for several
+      --notes <text>
+      --disable               Add it disabled
+      --force                 Save even if the connection check fails
+
+  host:list                   List hosts
+      --search <text>         Part of the name, URL or node name
+      --tag <tag>
+      --status enabled|disabled
+      --health ok|failing|unchecked
+      --sort name|url|createdAt|updatedAt|lastCheckAt   (default name)
+      --order asc|desc        (default asc)
+      --page <n>  --page-size <n>
+
+  host:show <name|id>         A host's details
+  host:test <name|id>         Check the connection now (exits 1 if it fails)
+  host:cert <host[:port]>     Show the certificate an address presents, to pin it
+
+  host:update <name|id>       Change a host; a change to how it's reached is checked first
+      --name  --url  --token-id  --fingerprint  --notes
+      --secret                Set a new token secret (asked for)
+      --unpin                 Stop pinning; the certificate must then be CA-trusted
+      --tag <tag>             Replaces all tags; repeat for several, --tag '' for none
+      --enable | --disable
+      --force                 Save even if the connection check fails
+
+  host:delete <name|id>       Remove a host from virtman (the Proxmox node isn't touched)
+      -y, --yes               Don't ask to confirm
+
   -h, --help                  Show this help
 
 Nothing may leave virtman without an enabled admin: demoting, disabling or deleting
@@ -58,9 +102,11 @@ Examples:
   bun run cli user:list --role admin --sort email --order asc
   bun run cli user:update bob@example.com --disable
   printf '%s\\n' a@b.c "$PW" "$PW" | bun run cli user:create --no-admin
+  bun run cli host:add --name pve1 --url pve1.lan --token-id 'root@pam!virtman' --tag prod
+  bun run cli host:list --tag prod --health failing
 `;
 
-type Command = (services: UserServices, io: CommandIo) => Promise<void>;
+type Command = (services: UserServices & HostServices, io: CommandIo) => Promise<void>;
 
 function route(argv: string[]): Command | number {
   const { values, positionals } = parseArgs({
@@ -81,6 +127,16 @@ function route(argv: string[]): Command | number {
       order: { type: 'string' },
       page: { type: 'string' },
       'page-size': { type: 'string' },
+      name: { type: 'string' },
+      url: { type: 'string' },
+      'token-id': { type: 'string' },
+      secret: { type: 'boolean' },
+      fingerprint: { type: 'string' },
+      unpin: { type: 'boolean' },
+      tag: { type: 'string', multiple: true },
+      notes: { type: 'string' },
+      health: { type: 'string' },
+      force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -102,6 +158,20 @@ function route(argv: string[]): Command | number {
       return (s, io) => updateUser(s, target, values, io);
     case 'user:delete':
       return (s, io) => deleteUser(s, target, { yes: values.yes }, io);
+    case 'host:add':
+      return (s, io) => addHost(s, values, io);
+    case 'host:list':
+      return (s, io) => listHosts(s, { ...values, tag: values.tag?.at(-1) } as unknown as Record<string, string | undefined>, io);
+    case 'host:show':
+      return (s, io) => showHost(s, target, io);
+    case 'host:test':
+      return (s, io) => testHost(s, target, io);
+    case 'host:cert':
+      return (s, io) => showCertificate(s, target, io);
+    case 'host:update':
+      return (s, io) => updateHost(s, target, { ...values, tag: values.tag?.filter(Boolean) }, io);
+    case 'host:delete':
+      return (s, io) => deleteHost(s, target, { yes: values.yes }, io);
     default:
       process.stderr.write(`Unknown command: ${command}\n\n${USAGE}`);
       return 1;
@@ -115,9 +185,10 @@ async function main(argv: string[]): Promise<number> {
   const app = await NestFactory.createApplicationContext(CliModule, { logger: ['error', 'warn'] });
   const prompter = createPrompter();
   const accounts = app.get(AccountsService);
+  const hosts = app.get(HostsService);
   try {
     await command(
-      { accounts, users: app.get(UsersService) },
+      { accounts, users: app.get(UsersService), hosts },
       { prompter, print: (line) => process.stdout.write(`${line}\n`) },
     );
     return 0;
@@ -125,7 +196,7 @@ async function main(argv: string[]): Promise<number> {
     throw toCliError(error);
   } finally {
     prompter.close();
-    await accounts.flushLogs();
+    await Promise.all([accounts.flushLogs(), hosts.flushLogs()]);
     await app.close();
   }
 }

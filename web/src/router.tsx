@@ -49,6 +49,9 @@ export const router = createBrowserRouter([
                   { index: true, element: <Navigate to="users" replace /> },
                   { path: "users", lazy: page(() => import("@/pages/admin/users")), errorElement: <RouteError /> },
                   { path: "users/:id", lazy: page(() => import("@/pages/admin/user")), errorElement: <RouteError /> },
+                  { path: "hosts", lazy: page(() => import("@/pages/admin/hosts")), errorElement: <RouteError /> },
+                  { path: "hosts/new", lazy: page(() => import("@/pages/admin/host-new")), errorElement: <RouteError /> },
+                  { path: "hosts/:id", lazy: page(() => import("@/pages/admin/host")), errorElement: <RouteError /> },
                   {
                     path: "*",
                     loader: () => {

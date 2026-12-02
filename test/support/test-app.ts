@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ export async function createTestApp(): Promise<{ app: NestExpressApplication; cl
   const dir = mkdtempSync(join(tmpdir(), 'virtman-e2e-'));
   process.env.DB_TYPE = 'sqlite';
   process.env.DB_SQLITE_PATH = join(dir, 'test.sqlite');
+  process.env.HOSTS_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
   // Imported after the env is set: ConfigModule reads it when the module loads.
   const { AppModule } = await import('../../src/app.module.js');
 

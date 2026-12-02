@@ -42,10 +42,6 @@ export const USER_SORTS = ["email", "role", "createdAt", "updatedAt"] as const
 export type UserSort = (typeof USER_SORTS)[number]
 export const USER_FILTERS = ["role", "status"] as const
 
-export const LOG_SORTS = ["createdAt", "event"] as const
-export type LogSort = (typeof LOG_SORTS)[number]
-export const LOG_FILTERS = ["event"] as const
-
 type Query = Record<string, string | number | undefined>
 
 export const adminUserKeys = {

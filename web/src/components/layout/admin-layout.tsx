@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { ArrowLeftIcon, ServerIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 
 import { Brand } from "@/components/brand"
@@ -12,8 +12,11 @@ interface NavItem {
   icon: LucideIcon
 }
 
-// Each new admin section (hosts, machines, audit…) adds a line here.
-const NAV: NavItem[] = [{ to: "/admin/users", label: "Users", icon: UsersIcon }]
+// Each new admin section (machines, audit…) adds a line here.
+const NAV: NavItem[] = [
+  { to: "/admin/users", label: "Users", icon: UsersIcon },
+  { to: "/admin/hosts", label: "Hosts", icon: ServerIcon },
+]
 
 /**
  * The admin area's own shell, apart from the client app: a dark rack-panel

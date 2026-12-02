@@ -2,12 +2,15 @@
 export class ApiError extends Error {
   readonly status: number
   readonly messages: string[]
+  /** The parsed response body, for errors that carry more than a message (e.g. a 422's `check`). */
+  readonly body: unknown
 
-  constructor(status: number, messages: string[]) {
+  constructor(status: number, messages: string[], body: unknown = null) {
     super(messages[0] ?? `Request failed (${status})`)
     this.name = "ApiError"
     this.status = status
     this.messages = messages
+    this.body = body
   }
 }
 
@@ -53,7 +56,7 @@ export async function api<T = void>(
       : typeof message === "string"
         ? [message]
         : []
-    throw new ApiError(response.status, messages)
+    throw new ApiError(response.status, messages, data)
   }
   return data as T
 }

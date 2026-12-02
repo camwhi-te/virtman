@@ -1,17 +1,29 @@
 import { z } from 'zod';
 
+const database = {
+  /** `sqlite` for local development, `mysql` for production. */
+  DB_TYPE: z.enum(['sqlite', 'mysql']).default('sqlite'),
+  /** SQLite file, used when DB_TYPE=sqlite. */
+  DB_SQLITE_PATH: z.string().min(1).default('data/dev.sqlite'),
+  /** mysql://user:pass@host:3306/database, used when DB_TYPE=mysql. */
+  DB_MYSQL_URL: z.url().optional(),
+};
+
+const mysqlNeedsUrl: [
+  (env: { DB_TYPE: string; DB_MYSQL_URL?: string }) => boolean,
+  { message: string; path: string[] },
+] = [
+  (env) => env.DB_TYPE !== 'mysql' || !!env.DB_MYSQL_URL,
+  { message: 'DB_MYSQL_URL is required when DB_TYPE=mysql', path: ['DB_MYSQL_URL'] },
+];
+
 /** Every environment variable the app reads, validated once at startup. */
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
 
-    /** `sqlite` for local development, `mysql` for production. */
-    DB_TYPE: z.enum(['sqlite', 'mysql']).default('sqlite'),
-    /** SQLite file, used when DB_TYPE=sqlite. */
-    DB_SQLITE_PATH: z.string().min(1).default('data/dev.sqlite'),
-    /** mysql://user:pass@host:3306/database, used when DB_TYPE=mysql. */
-    DB_MYSQL_URL: z.url().optional(),
+    ...database,
 
     /**
      * Session cookie `Secure` flag. Keep it on: browsers accept Secure cookies from
@@ -20,16 +32,36 @@ export const envSchema = z
     SESSION_COOKIE_SECURE: z.stringbool().default(true),
     /** Express `trust proxy` setting, so request IPs are the client's behind a load balancer. */
     TRUST_PROXY: z.string().optional(),
+
+    /**
+     * Encrypts Proxmox API token secrets at rest (AES-256-GCM): 32 random
+     * bytes, base64. Generate with `openssl rand -base64 32`. Losing or
+     * changing it makes every stored secret unreadable: they'd have to be set again.
+     */
+    HOSTS_ENCRYPTION_KEY: z
+      .string({ error: 'Required: generate one with `openssl rand -base64 32`' })
+      .trim()
+      .refine((v) => /^[A-Za-z0-9+/]+={0,2}$/.test(v) && Buffer.from(v, 'base64').length === 32, {
+        message: 'Must be 32 random bytes, base64-encoded (openssl rand -base64 32)',
+      }),
   })
-  .refine((env) => env.DB_TYPE !== 'mysql' || env.DB_MYSQL_URL, {
-    message: 'DB_MYSQL_URL is required when DB_TYPE=mysql',
-    path: ['DB_MYSQL_URL'],
-  });
+  .refine(...mysqlNeedsUrl);
 
 export type Env = z.infer<typeof envSchema>;
 
+/** Only the database settings: for the TypeORM CLI, which needs nothing else. */
+export const databaseEnvSchema = z.object(database).refine(...mysqlNeedsUrl);
+
 export function validateEnv(config: Record<string, unknown>): Env {
-  const result = envSchema.safeParse(config);
+  return parseOrThrow(envSchema, config);
+}
+
+export function validateDatabaseEnv(config: Record<string, unknown>) {
+  return parseOrThrow(databaseEnvSchema, config);
+}
+
+function parseOrThrow<S extends z.ZodType>(schema: S, config: Record<string, unknown>): z.infer<S> {
+  const result = schema.safeParse(config);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
