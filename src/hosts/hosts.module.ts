@@ -15,6 +15,6 @@ import { SecretBox } from './secret-box.js';
 @Module({
   imports: [TypeOrmModule.forFeature([Host, HostTag, LogHost, HostNetwork, HostIp])],
   providers: [HostsService, HostLogService, HostNetworkService, SecretBox, ProxmoxClient],
-  exports: [HostsService, HostLogService, HostNetworkService],
+  exports: [HostsService, HostLogService, HostNetworkService, ProxmoxClient],
 })
 export class HostsModule {}

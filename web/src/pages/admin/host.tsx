@@ -23,9 +23,11 @@ import {
 import { HostLog } from "@/features/admin/hosts/host-log"
 import { HostOverview } from "@/features/admin/hosts/host-overview"
 import { HostNetwork } from "@/features/admin/hosts/network/host-network"
+import { SyncNow } from "@/features/admin/vms/sync-now"
+import { VmsTable } from "@/features/admin/vms/vms-table"
 import { ApiError } from "@/lib/api"
 
-const TABS = ["overview", "network", "history"] as const
+const TABS = ["overview", "vms", "network", "history"] as const
 type Tab = (typeof TABS)[number]
 
 export default function AdminHostPage() {
@@ -140,6 +142,9 @@ export default function AdminHostPage() {
           <TabsTrigger value="overview" className="flex-none">
             Overview
           </TabsTrigger>
+          <TabsTrigger value="vms" className="flex-none">
+            VMs
+          </TabsTrigger>
           <TabsTrigger value="network" className="flex-none">
             Network
           </TabsTrigger>
@@ -149,6 +154,12 @@ export default function AdminHostPage() {
         </TabsList>
         <TabsContent value="overview">
           <HostOverview host={h} />
+        </TabsContent>
+        <TabsContent value="vms">
+          {/* Mounted only on this tab, so its first visit (not the page's) syncs a never-synced host. */}
+          {tab === "vms" ? (
+            <VmsTable hostId={h.id} actions={h.enabled ? <SyncNow hostId={h.id} /> : null} />
+          ) : null}
         </TabsContent>
         <TabsContent value="network">
           <HostNetwork hostId={h.id} />

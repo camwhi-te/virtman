@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { UsersModule } from './users/users.module.js';
+import { VmSyncModule } from './vms/vm-sync.module.js';
 import { WebModule } from './web/web.module.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { WebModule } from './web/web.module.js';
     AuthorizationModule.forRoot(),
     UsersModule,
     AdminModule,
+    VmSyncModule,
     WebModule.register(),
   ],
   controllers: [AppController],

@@ -120,6 +120,17 @@ $ bun run cli host:ip pve1 203.0.113.11 --reserve --note "customer 42"
 $ bun run cli host:ip pve1 203.0.113.11 --release --note ""   # --note "" removes the note
 ```
 
+## VMs
+
+Admins manage QEMU VMs at `/admin/vms` (API: `/api/admin/vms`), and see each host's VMs on its **VMs** tab. Containers (LXC) aren't covered.
+
+- **Mirror.** Proxmox is the source of truth. virtman keeps a copy of each host's VMs in `vms`, which lists and searches read. It's refreshed by a sync, and after every change virtman makes.
+- **Syncing.** A background worker syncs every enabled host every `VMS_SYNC_INTERVAL_MINUTES` (default 5; `0` turns it off), so changes made outside virtman (in the Proxmox UI, or by the guest shutting itself down) show up. **Sync now** on the VMs page syncs every host, and on a host's VMs tab just that host. A host is also synced the first time its tab is opened. Syncs never overlap, a failed one keeps the last good copy, and each host's last sync and any error is kept in `vm_syncs`. Disabled hosts aren't synced, and their VMs can't be changed.
+- **Changes** go to Proxmox first, then the mirror is refreshed from it: create (one disk, one NIC, an optional ISO and cloud-init address), edit, start / shut down / stop / reboot, and delete. Proxmox's refusals are shown as it words them (a taken VMID is a 409). On a running VM, CPU and memory changes apply after a restart, and the edit says which. Disks can only grow. Shut down and reboot need the guest to answer ACPI or the guest agent, so virtman waits 30 seconds and then reports that it's still in progress.
+- **Deleting** destroys the VM and its disks on the node (`purge`). The VM must be stopped first, and its name has to be typed to confirm.
+- **No KVM.** A node without hardware virtualisation (like a nested or WSL lab node) can't start VMs with KVM on. Turn off *Hardware virtualisation (KVM)* on the VM (`kvm=0`) to run it in much slower software emulation.
+- **History.** Everything goes to `log_vms`: virtman's own changes and power actions (including failed ones, with Proxmox's error), and what syncs find: `discovered`, `changed-externally` (with the differences), and `vanished`. It's kept after the VM is deleted.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

@@ -14,6 +14,7 @@ export async function createTestApp(): Promise<{ app: NestExpressApplication; cl
   process.env.DB_TYPE = 'sqlite';
   process.env.DB_SQLITE_PATH = join(dir, 'test.sqlite');
   process.env.HOSTS_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+  process.env.VMS_SYNC_INTERVAL_MINUTES = '0'; // tests sync explicitly
   // Imported after the env is set: ConfigModule reads it when the module loads.
   const { AppModule } = await import('../../src/app.module.js');
 

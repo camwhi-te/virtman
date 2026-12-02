@@ -2,6 +2,7 @@ import { BadGatewayException, BadRequestException, Injectable, NotFoundException
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import type { Page } from '../../common/list-query.js';
+import { mapLimit } from '../../common/map-limit.js';
 import { HostLogService, type HostChangeSource } from '../host-log.service.js';
 import { HostsService } from '../hosts.service.js';
 import { ProbeError, ProxmoxClient, type ProxmoxTarget } from '../proxmox-client.js';
@@ -250,16 +251,3 @@ function matches(row: AddressRow, filter: NonNullable<IpListQuery['status']>): b
 
 /** `203.0.113.5/27` → `203.0.113.0/27`. */
 const cidrKey = (text: string) => subnetKey(parseCidr(text)!);
-
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}

@@ -44,6 +44,13 @@ export const envSchema = z
       .refine((v) => /^[A-Za-z0-9+/]+={0,2}$/.test(v) && Buffer.from(v, 'base64').length === 32, {
         message: 'Must be 32 random bytes, base64-encoded (openssl rand -base64 32)',
       }),
+
+    /**
+     * How often (minutes) the background worker re-reads every enabled host's
+     * VMs into the `vms` mirror, so changes made outside virtman show up.
+     * 0 turns the worker off ("Sync now" still works).
+     */
+    VMS_SYNC_INTERVAL_MINUTES: z.coerce.number().min(0).max(1440).default(5),
   })
   .refine(...mysqlNeedsUrl);
 

@@ -24,6 +24,7 @@ export const PROBE_FAILURES = [
   'http-error',
   'not-proxmox',
   'secret-unreadable',
+  'task-failed',
 ] as const;
 export type ProbeFailureCode = (typeof PROBE_FAILURES)[number];
 
@@ -48,6 +49,24 @@ export interface CertificateInfo {
   subjectAltName: string | null;
   validFrom: string;
   validTo: string;
+}
+
+/** Form parameters for a write. `undefined` is left out; booleans are sent as 1/0. */
+export type ProxmoxParams = Record<string, string | number | boolean | undefined>;
+
+export interface TaskResult {
+  /** False when the wait timed out with the task still running. */
+  done: boolean;
+  exitstatus: string | null;
+}
+
+function encodeParams(params: ProxmoxParams): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    search.set(key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
+  }
+  return search.toString();
 }
 
 export class ProbeError extends Error {
@@ -108,22 +127,67 @@ export class ProxmoxClient {
   }
 
   /** GET /api2/json<path>, returning `data`. Throws ProbeError. */
-  async get<T>(target: ProxmoxTarget, path: string): Promise<T> {
+  get<T>(target: ProxmoxTarget, path: string): Promise<T> {
+    return this.request<T>(target, 'GET', path);
+  }
+
+  /** POST with form parameters. Async actions return a task's UPID: see waitForTask(). */
+  post<T>(target: ProxmoxTarget, path: string, params: ProxmoxParams = {}): Promise<T> {
+    return this.request<T>(target, 'POST', path, params);
+  }
+
+  put<T>(target: ProxmoxTarget, path: string, params: ProxmoxParams = {}): Promise<T> {
+    return this.request<T>(target, 'PUT', path, params);
+  }
+
+  /** DELETE, with its parameters in the query string (Proxmox reads them there). */
+  delete<T>(target: ProxmoxTarget, path: string, params: ProxmoxParams = {}): Promise<T> {
+    const query = encodeParams(params);
+    return this.request<T>(target, 'DELETE', query ? `${path}?${query}` : path);
+  }
+
+  /**
+   * Polls a task until it ends or `timeoutMs` passes. A task that ended with
+   * an error throws ProbeError('task-failed') with Proxmox's exit status.
+   */
+  async waitForTask(target: ProxmoxTarget, node: string, upid: string, timeoutMs = 120_000): Promise<TaskResult> {
+    const path = `/nodes/${encodeURIComponent(node)}/tasks/${encodeURIComponent(upid)}/status`;
+    const deadline = Date.now() + timeoutMs;
+    let wait = 250;
+    for (;;) {
+      const status = await this.get<{ status: string; exitstatus?: string }>(target, path);
+      if (status.status === 'stopped') {
+        if (status.exitstatus && status.exitstatus !== 'OK' && !status.exitstatus.startsWith('WARNINGS')) {
+          throw new ProbeError('task-failed', status.exitstatus);
+        }
+        return { done: true, exitstatus: status.exitstatus ?? null };
+      }
+      if (Date.now() >= deadline) return { done: false, exitstatus: null };
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      wait = Math.min(wait * 2, 2_000);
+    }
+  }
+
+  private async request<T>(target: ProxmoxTarget, method: string, path: string, params?: ProxmoxParams): Promise<T> {
     const url = new URL(target.url);
     const socket = await this.connect(url);
     this.verify(socket, target.fingerprint);
+    const body = params ? encodeParams(params) : null;
 
-    const { status, body } = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const { status, body: text } = await new Promise<{ status: number; body: string }>((resolve, reject) => {
       const req = request(
         {
           host: url.hostname,
           port: url.port || 443,
           path: `/api2/json${path}`,
-          method: 'GET',
+          method,
           headers: {
             accept: 'application/json',
             authorization: `PVEAPIToken=${target.tokenId}=${target.tokenSecret}`,
             connection: 'close',
+            ...(body !== null
+              ? { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) }
+              : {}),
           },
           // The socket that passed verify(): the request goes nowhere else.
           createConnection: () => socket,
@@ -142,25 +206,30 @@ export class ProxmoxClient {
       );
       req.setTimeout(TIMEOUT_MS, () => req.destroy(new ProbeError('unreachable', 'The API took too long to answer')));
       req.on('error', (error) => reject(error instanceof ProbeError ? error : connectionError(error)));
-      req.end();
+      req.end(body ?? undefined);
     }).finally(() => socket.destroy());
 
     if (status === 401) {
       throw new ProbeError('unauthorized', 'Proxmox rejected the API token: check the token ID and secret');
     }
     if (status === 403) {
-      throw new ProbeError('forbidden', `The API token isn't allowed to read ${path}`);
+      throw new ProbeError('forbidden', `The API token isn't allowed to ${method === 'GET' ? 'read' : 'change'} ${path.split('?')[0]}`);
     }
     let json: unknown;
     try {
-      json = JSON.parse(body);
+      json = JSON.parse(text);
     } catch {
       throw new ProbeError('not-proxmox', `Got HTTP ${status} without a JSON body: is this a Proxmox VE API?`);
     }
     if (status < 200 || status >= 300) {
-      const message = (json as { message?: unknown } | null)?.message;
-      const detail = typeof message === 'string' && message.trim() ? `: ${message.trim()}` : '';
-      throw new ProbeError('http-error', `Proxmox answered HTTP ${status}${detail}`);
+      const { message, errors } = (json ?? {}) as { message?: unknown; errors?: unknown };
+      const parts: string[] = [];
+      if (typeof message === 'string' && message.trim()) parts.push(message.trim());
+      // Parameter errors: { errors: { memory: "value must be at least 16" } }
+      if (errors && typeof errors === 'object') {
+        for (const [key, value] of Object.entries(errors)) parts.push(`${key}: ${String(value).trim()}`);
+      }
+      throw new ProbeError('http-error', `Proxmox answered HTTP ${status}${parts.length ? `: ${parts.join('; ')}` : ''}`);
     }
     if (!json || typeof json !== 'object' || !('data' in json)) {
       throw new ProbeError('not-proxmox', 'The response has no `data`: is this a Proxmox VE API?');

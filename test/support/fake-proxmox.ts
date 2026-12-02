@@ -27,6 +27,18 @@ export interface FakeState {
   network: unknown[];
   qemu: FakeGuest[];
   lxc: FakeGuest[];
+  /** GET /nodes/{node}/storage, and the ISOs in each (`content` includes `iso`). */
+  storage: { storage: string; type: string; content: string; total: number; avail: number; active: number }[];
+  isos: { volid: string; size: number }[];
+  /** Makes `start` tasks fail with this exit status (e.g. no KVM), when set. */
+  startError: string | null;
+}
+
+/** A write the fake received, for tests to check what virtman sent. */
+export interface FakeRequest {
+  method: string;
+  path: string;
+  params: Record<string, string>;
 }
 
 export interface FakeProxmox {
@@ -38,6 +50,8 @@ export interface FakeProxmox {
   tokenSecret: string;
   /** Every Authorization header received, to check what was (not) sent. */
   authHeaders: string[];
+  /** Every POST, PUT and DELETE received. */
+  writes: FakeRequest[];
   /** Change how it answers. */
   state: FakeState;
   close(): Promise<void>;
@@ -67,6 +81,7 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
     tokenId: 'root@pam!virtman',
     tokenSecret: '3f0e4c1a-6b5d-4e2f-9a8b-7c6d5e4f3a2b',
     authHeaders: [] as string[],
+    writes: [] as FakeRequest[],
     state: {
       node: 'pve',
       cluster: null,
@@ -75,20 +90,110 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       network: [{ iface: 'eno1', type: 'eth', active: 1 }],
       qemu: [],
       lxc: [],
+      storage: [{ storage: 'local', type: 'dir', content: 'iso,images,backup', total: 100 * 1024 ** 3, avail: 80 * 1024 ** 3, active: 1 }],
+      isos: [{ volid: 'local:iso/debian-13.iso', size: 700 * 1024 ** 2 }],
+      startError: null,
     } as FakeState,
   };
 
+  const tasks = new Map<string, string>(); // UPID → exit status
+  let taskCount = 0;
+  const task = (exitstatus = 'OK') => {
+    const upid = `UPID:${fake.state.node}:00000001:00000001:${(++taskCount).toString(16).padStart(8, '0')}:qmtask:100:root@pam:`;
+    tasks.set(upid, exitstatus);
+    return upid;
+  };
+
   const server: Server = createServer({ cert, key }, (req, res) => {
-    const auth = req.headers.authorization ?? '';
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => handle(req.method ?? 'GET', req.url ?? '', req.headers.authorization ?? '', Buffer.concat(chunks).toString('utf8'), res));
+  });
+
+  function handle(method: string, rawUrl: string, auth: string, body: string, res: import('node:http').ServerResponse) {
     fake.authHeaders.push(auth);
-    const send = (status: number, body: unknown) => {
+    const send = (status: number, data: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(body));
+      res.end(JSON.stringify(data));
     };
     if (auth !== `PVEAPIToken=${fake.tokenId}=${fake.tokenSecret}`) return send(401, { data: null });
     const { state } = fake;
-    const guestRoute = /^\/api2\/json\/nodes\/([^/]+)\/(qemu|lxc)(?:\/(\d+)\/(config|interfaces|agent\/network-get-interfaces))?$/.exec(req.url ?? '');
-    if (req.url === `/api2/json/nodes/${state.node}/network`) return send(200, { data: state.network });
+    const url = new URL(rawUrl, 'https://x');
+    const path = url.pathname.replace(/^\/api2\/json/, '');
+    const params = Object.fromEntries(method === 'DELETE' ? url.searchParams : new URLSearchParams(body));
+    if (method !== 'GET') fake.writes.push({ method, path, params });
+    const vmRoute = new RegExp(`^/nodes/${state.node}/qemu/(\\d+)(/.*)?$`).exec(path);
+    const vm = vmRoute ? state.qemu.find((g) => g.vmid === Number(vmRoute[1])) : undefined;
+    const missing = () => send(500, { data: null, message: `Configuration file 'nodes/${state.node}/qemu-server/${vmRoute![1]}.conf' does not exist` });
+
+    if (method === 'GET' && path === '/cluster/nextid') {
+      let id = 100;
+      while (state.qemu.some((g) => g.vmid === id) || state.lxc.some((g) => g.vmid === id)) id++;
+      return send(200, { data: String(id) });
+    }
+    if (method === 'GET' && path === `/nodes/${state.node}/storage`) return send(200, { data: state.storage.map((s) => ({ ...s, enabled: 1 })) });
+    if (method === 'GET' && /^\/nodes\/[^/]+\/storage\/[^/]+\/content$/.test(path)) return send(200, { data: state.isos });
+    const taskRoute = /^\/nodes\/[^/]+\/tasks\/([^/]+)\/status$/.exec(path);
+    if (method === 'GET' && taskRoute) {
+      const exitstatus = tasks.get(decodeURIComponent(taskRoute[1]));
+      if (exitstatus === undefined) return send(500, { data: null, message: 'no such task' });
+      return send(200, { data: { status: 'stopped', exitstatus } });
+    }
+    if (method === 'POST' && path === `/nodes/${state.node}/qemu`) {
+      const vmid = Number(params.vmid);
+      if (state.qemu.some((g) => g.vmid === vmid)) return send(500, { data: null, message: `unable to create VM ${vmid} - VM ${vmid} already exists on node '${state.node}'` });
+      const { vmid: _v, start: _s, ...config } = params;
+      for (const [k, v] of Object.entries(config)) {
+        // A new disk `local:20` becomes a volume with its size, as Proxmox does.
+        const size = /^([^:,]+):(\d+)(,.*)?$/.exec(v);
+        if (/^(scsi|virtio|sata|ide)\d+$/.test(k) && size) config[k] = `${size[1]}:${vmid}/vm-${vmid}-disk-0.raw${size[3] ?? ''},size=${size[2]}G`;
+      }
+      state.qemu.push({ vmid, name: params.name, status: 'stopped', config });
+      return send(200, { data: task() });
+    }
+    if (vmRoute) {
+      const sub = vmRoute[2] ?? '';
+      if (!vm) return missing();
+      if (method === 'GET' && sub === '/status/current') {
+        return send(200, { data: { vmid: vm.vmid, name: vm.name, status: vm.status, uptime: vm.status === 'running' ? 42 : 0, cpu: 0.05, mem: 256 * 1024 ** 2, maxdisk: 0, template: vm.template } });
+      }
+      if (method === 'GET' && sub === '/pending') {
+        return send(200, { data: Object.keys(vm.config).map((key) => ({ key, value: vm.config[key] })) });
+      }
+      if (method === 'POST' && sub === '/config') {
+        const { delete: remove, ...set } = params;
+        Object.assign(vm.config, set);
+        for (const key of remove?.split(',') ?? []) delete vm.config[key];
+        if (set.name) vm.name = set.name;
+        return send(200, { data: task() });
+      }
+      if (method === 'PUT' && sub === '/resize') {
+        vm.config[params.disk] = String(vm.config[params.disk]).replace(/size=[^,]+/, `size=${params.size}`);
+        return send(200, { data: task() });
+      }
+      const power = /^\/status\/(start|stop|shutdown|reboot)$/.exec(sub);
+      if (method === 'POST' && power) {
+        if (power[1] === 'start') {
+          if (vm.status === 'running') return send(500, { data: null, message: `VM ${vm.vmid} already running` });
+          if (state.startError) return send(200, { data: task(state.startError) });
+          vm.status = 'running';
+        } else if (vm.status !== 'running') {
+          return send(500, { data: null, message: `VM ${vm.vmid} not running` });
+        } else if (power[1] !== 'reboot') {
+          vm.status = 'stopped';
+        }
+        return send(200, { data: task() });
+      }
+      if (method === 'DELETE' && sub === '') {
+        if (vm.status === 'running') return send(500, { data: null, message: `VM ${vm.vmid} is running - destroy failed` });
+        state.qemu = state.qemu.filter((g) => g !== vm);
+        return send(200, { data: task() });
+      }
+    }
+    if (method !== 'GET') return send(501, { data: null, message: `Method '${method} ${path}' not implemented` });
+
+    const guestRoute = /^\/api2\/json\/nodes\/([^/]+)\/(qemu|lxc)(?:\/(\d+)\/(config|interfaces|agent\/network-get-interfaces))?$/.exec(rawUrl);
+    if (rawUrl === `/api2/json/nodes/${state.node}/network`) return send(200, { data: state.network });
     if (guestRoute && guestRoute[1] === state.node) {
       const [, , type, vmid, what] = guestRoute;
       const list = type === 'qemu' ? state.qemu : state.lxc;
@@ -100,7 +205,7 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       if (guest.agent === 'error' || !guest.agent) return send(500, { data: null, message: 'QEMU guest agent is not running' });
       return send(200, { data: { result: guest.agent } });
     }
-    switch (req.url) {
+    switch (rawUrl) {
       case '/api2/json/version':
         return send(200, { data: { version: state.version, release: state.version.split('.').slice(0, 2).join('.'), repoid: 'abc' } });
       case '/api2/json/cluster/status':
@@ -116,7 +221,7 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       default:
         return send(404, { data: null, message: 'Not found' });
     }
-  });
+  }
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
 
