@@ -2,7 +2,12 @@ import { XIcon } from "lucide-react"
 import { useId, useState, type KeyboardEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { useHostTags } from "./api"
 import { normalizeTag, TAG_PATTERN } from "./schemas"
@@ -14,7 +19,13 @@ const MAX_TAGS = 20
  * an empty box removes the last. Tags already used on other hosts are
  * suggested. Not a form field: the parent holds the list.
  */
-export function TagInput({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
+export function TagInput({
+  value,
+  onChange,
+}: {
+  value: string[]
+  onChange: (tags: string[]) => void
+}) {
   const id = useId()
   const [draft, setDraft] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +35,9 @@ export function TagInput({ value, onChange }: { value: string[]; onChange: (tags
     const tag = normalizeTag(raw)
     if (!tag) return true
     if (!TAG_PATTERN.test(tag)) {
-      setError("Tags are letters, digits, . _ and -, starting with a letter or digit.")
+      setError(
+        "Tags are letters, digits, . _ and -, starting with a letter or digit."
+      )
       return false
     }
     if (!value.includes(tag)) {
@@ -99,7 +112,9 @@ export function TagInput({ value, onChange }: { value: string[]; onChange: (tags
       {error ? (
         <FieldError id={`${id}-help`}>{error}</FieldError>
       ) : (
-        <FieldDescription id={`${id}-help`}>Group hosts by site, purpose or hardware. Press Enter to add.</FieldDescription>
+        <FieldDescription id={`${id}-help`}>
+          Group hosts by site, purpose or hardware. Press Enter to add.
+        </FieldDescription>
       )}
     </Field>
   )

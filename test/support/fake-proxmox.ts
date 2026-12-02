@@ -6,6 +6,29 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+export interface FakeGuest {
+  vmid: number;
+  name: string;
+  status: 'running' | 'stopped';
+  template?: number;
+  config: Record<string, unknown>;
+  /** QEMU: the agent's network-get-interfaces result, or 'error' when the agent doesn't answer. */
+  agent?: unknown[] | 'error';
+  /** LXC: GET /lxc/{vmid}/interfaces. */
+  interfaces?: unknown[];
+}
+
+export interface FakeState {
+  node: string;
+  cluster: string | null;
+  version: string;
+  clusterStatusForbidden: boolean;
+  /** GET /nodes/{node}/network */
+  network: unknown[];
+  qemu: FakeGuest[];
+  lxc: FakeGuest[];
+}
+
 export interface FakeProxmox {
   /** `https://127.0.0.1:<port>`, as the app stores it. */
   url: string;
@@ -16,7 +39,7 @@ export interface FakeProxmox {
   /** Every Authorization header received, to check what was (not) sent. */
   authHeaders: string[];
   /** Change how it answers. */
-  state: { node: string; cluster: string | null; version: string; clusterStatusForbidden: boolean };
+  state: FakeState;
   close(): Promise<void>;
 }
 
@@ -44,7 +67,15 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
     tokenId: 'root@pam!virtman',
     tokenSecret: '3f0e4c1a-6b5d-4e2f-9a8b-7c6d5e4f3a2b',
     authHeaders: [] as string[],
-    state: { node: 'pve', cluster: null as string | null, version: '9.0.3', clusterStatusForbidden: false },
+    state: {
+      node: 'pve',
+      cluster: null,
+      version: '9.0.3',
+      clusterStatusForbidden: false,
+      network: [{ iface: 'eno1', type: 'eth', active: 1 }],
+      qemu: [],
+      lxc: [],
+    } as FakeState,
   };
 
   const server: Server = createServer({ cert, key }, (req, res) => {
@@ -56,6 +87,19 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
     };
     if (auth !== `PVEAPIToken=${fake.tokenId}=${fake.tokenSecret}`) return send(401, { data: null });
     const { state } = fake;
+    const guestRoute = /^\/api2\/json\/nodes\/([^/]+)\/(qemu|lxc)(?:\/(\d+)\/(config|interfaces|agent\/network-get-interfaces))?$/.exec(req.url ?? '');
+    if (req.url === `/api2/json/nodes/${state.node}/network`) return send(200, { data: state.network });
+    if (guestRoute && guestRoute[1] === state.node) {
+      const [, , type, vmid, what] = guestRoute;
+      const list = type === 'qemu' ? state.qemu : state.lxc;
+      if (!vmid) return send(200, { data: list.map(({ vmid, name, status, template }) => ({ vmid, name, status, template })) });
+      const guest = list.find((g) => g.vmid === Number(vmid));
+      if (!guest) return send(500, { data: null, message: `Configuration file 'nodes/${state.node}/${type}/${vmid}.conf' does not exist` });
+      if (what === 'config') return send(200, { data: guest.config });
+      if (what === 'interfaces') return send(200, { data: guest.interfaces ?? [] });
+      if (guest.agent === 'error' || !guest.agent) return send(500, { data: null, message: 'QEMU guest agent is not running' });
+      return send(200, { data: { result: guest.agent } });
+    }
     switch (req.url) {
       case '/api2/json/version':
         return send(200, { data: { version: state.version, release: state.version.split('.').slice(0, 2).join('.'), repoid: 'abc' } });

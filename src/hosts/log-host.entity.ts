@@ -11,7 +11,7 @@ export class LogHost {
   @PrimaryColumn({ type: 'varchar', length: 36 })
   id: string;
 
-  /** `created`, `updated`, `secret-rotated`, `connection-tested`, `deleted`. */
+  /** `created`, `updated`, `secret-rotated`, `connection-tested`, `deleted`, `ip-updated` (a reservation or note on an address). */
   @Column({ type: 'varchar', length: 40 })
   event: string;
 

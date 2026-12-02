@@ -136,3 +136,25 @@ export const hostListQuerySchema = listQuerySchema(['name', 'url', 'createdAt', 
 export type HostListQuery = z.infer<typeof hostListQuerySchema>;
 
 export const certificateQuerySchema = z.object({ url: hostUrlSchema });
+
+/** The `format` scripts/pve-enroll.sh writes. */
+export const ENROLMENT_FORMAT = 'virtman-host/1';
+
+/**
+ * What scripts/pve-enroll.sh prints on a node: a host's details, ready to
+ * add. `node`, `pveVersion` and `generatedAt` are informational (the check
+ * finds the real values) and dropped here.
+ */
+export const hostEnrolmentSchema = z.object({
+  format: z.literal(ENROLMENT_FORMAT, {
+    error: `Not a virtman enrolment file (expected "format": "${ENROLMENT_FORMAT}")`,
+  }),
+  name: hostNameSchema,
+  url: hostUrlSchema,
+  tokenId: tokenIdSchema,
+  tokenSecret: tokenSecretSchema,
+  fingerprint: fingerprintSchema.optional().transform((v) => v ?? null),
+  tags: tagsSchema.default([]),
+  notes: notesSchema.optional().transform((v) => v ?? null),
+});
+export type HostEnrolment = z.infer<typeof hostEnrolmentSchema>;

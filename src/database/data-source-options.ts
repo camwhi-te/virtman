@@ -6,15 +6,18 @@ import { LogSession } from '../auth/log-session.entity.js';
 import { HostTag } from '../hosts/host-tag.entity.js';
 import { Host } from '../hosts/host.entity.js';
 import { LogHost } from '../hosts/log-host.entity.js';
+import { HostIp } from '../hosts/network/host-ip.entity.js';
+import { HostNetwork } from '../hosts/network/host-network.entity.js';
 import { Session } from '../auth/session.entity.js';
 import { LogUser } from '../users/log-user.entity.js';
 import { User } from '../users/user.entity.js';
 import { InitialAuth1796083200000 } from './migrations/1796083200000-initial-auth.js';
 import { UserRoles1796169600000 } from './migrations/1796169600000-user-roles.js';
 import { Hosts1796256000000 } from './migrations/1796256000000-hosts.js';
+import { HostNetwork1796342400000 } from './migrations/1796342400000-host-network.js';
 
-export const entities = [User, Session, LogSession, LogUser, Host, HostTag, LogHost];
-export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000];
+export const entities = [User, Session, LogSession, LogUser, Host, HostTag, LogHost, HostNetwork, HostIp];
+export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000, HostNetwork1796342400000];
 
 /**
  * One definition for both databases: the entities and migrations are written

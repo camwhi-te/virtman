@@ -1,4 +1,11 @@
-import { fingerprintSchema, hostUrlSchema, tagsSchema, tokenIdSchema, updateHostSchema } from './hosts.schemas.js';
+import {
+  fingerprintSchema,
+  hostEnrolmentSchema,
+  hostUrlSchema,
+  tagsSchema,
+  tokenIdSchema,
+  updateHostSchema,
+} from './hosts.schemas.js';
 
 describe('hostUrlSchema', () => {
   it.each([
@@ -57,6 +64,40 @@ describe('tagsSchema', () => {
     expect(tagsSchema.safeParse(['has space']).success).toBe(false);
     expect(tagsSchema.safeParse(['-lead']).success).toBe(false);
     expect(tagsSchema.safeParse(Array.from({ length: 21 }, (_, i) => `t${i}`)).success).toBe(false);
+  });
+});
+
+describe('hostEnrolmentSchema (scripts/pve-enroll.sh output)', () => {
+  const file = {
+    format: 'virtman-host/1',
+    name: 'pve1',
+    url: 'https://10.0.0.5:8006',
+    tokenId: 'virtman@pve!virtman',
+    tokenSecret: '3f0e4c1a-6b5d-4e2f-9a8b-7c6d5e4f3a2b',
+    fingerprint: Array(32).fill('AB').join(':'),
+    tags: ['Prod'],
+    notes: null,
+    node: 'pve1',
+    pveVersion: '9.3.1',
+    generatedAt: '2026-12-02T00:00:00Z',
+  };
+
+  it('keeps what a host needs and drops the informational fields', () => {
+    expect(hostEnrolmentSchema.parse(file)).toEqual({
+      format: 'virtman-host/1',
+      name: 'pve1',
+      url: 'https://10.0.0.5:8006',
+      tokenId: 'virtman@pve!virtman',
+      tokenSecret: file.tokenSecret,
+      fingerprint: file.fingerprint,
+      tags: ['prod'],
+      notes: null,
+    });
+  });
+
+  it('refuses another format or a missing secret', () => {
+    expect(hostEnrolmentSchema.safeParse({ ...file, format: 'other/1' }).success).toBe(false);
+    expect(hostEnrolmentSchema.safeParse({ ...file, tokenSecret: undefined }).success).toBe(false);
   });
 });
 

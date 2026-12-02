@@ -84,6 +84,15 @@ Admins manage the Proxmox VE nodes virtman talks to at `/admin/hosts` (API: `/ap
 - **Removing** a host deletes only virtman's record and its tags. Nothing is sent to the node, and its API token stays valid there.
 - **History.** Every change, secret replacement and connection test goes to `log_hosts`, including from the CLI. The history is kept after a host is removed.
 
+**Enrolling a node.** The quickest way is [`scripts/pve-enroll.sh`](scripts/pve-enroll.sh). Run it as root on the node (it's also a download on the Add host page). It creates a `virtman@pve` user with an API token, gives the user `PVEAdmin` on `/` (change this with `--role`), reads the fingerprint of the certificate the API actually serves, checks the token works, and prints the host as JSON (`"format": "virtman-host/1"`). Upload or paste that JSON on the Add host page to fill in the form, or run `bun run cli host:add --from <file>`. The file contains the token secret, so delete it once the host is added. Running the script again won't replace an existing token unless you pass `--rotate`.
+
+```bash
+$ bash pve-enroll.sh --tag prod -o virtman.json           # on the node
+$ bun run cli host:add --from virtman.json                 # or upload it at /admin/hosts/new
+```
+
+Or set things up by hand:
+
 ```bash
 $ pveum user token add root@pam virtman --privsep 0       # on the node: make a token
 $ bun run cli host:cert pve1.lan                           # see the certificate to pin
@@ -93,6 +102,22 @@ $ bun run cli host:list --tag prod --health failing
 $ bun run cli host:test pve1                               # exit code 1 if it fails
 $ bun run cli host:update pve1 --secret | --fingerprint <sha256> | --unpin | --tag a --tag b | --disable
 $ bun run cli host:delete pve1 [--yes]
+```
+
+### Host networks and IPs
+
+A host's **Network** tab shows how its network is laid out, read from Proxmox: the node, its physical ports, and each bridge with its subnets and the guests plugged into it. Below that is every IPv4 address in those subnets and who is using it. virtman never changes the node's network; it only reads it.
+
+- **Reading.** A scan reads the node's interfaces (`/nodes/{node}/network`) and each VM and container's config: its NICs, cloud-init `ipconfigN` and LXC `ip=`. For running guests it also reads the addresses they report, from the QEMU guest agent or the container's interfaces. The result is stored as a snapshot and refreshed with **Rescan** (`POST /api/admin/hosts/:id/network/scan`). The first visit scans automatically. Templates are skipped.
+- **Subnets** come from the addresses on the node's interfaces. A routed block where the node has no address, such as a /28 on a bridge with no uplink, is worked out from its guests' addresses and gateways.
+- **Statuses.** Each address is one of: network, broadcast, gateway, node, in use, conflict (two users), reserved, or free. The node acting as its guests' gateway isn't a conflict. Subnets larger than 4096 addresses list only the addresses that are in use, reserved or noted, but their counts are still exact. Addresses outside every subnet, and conflicts, are shown as warnings.
+- **Reservations and notes** are virtman's own record (`host_ips`). A reserved address isn't counted as free. Changes are logged to `log_hosts` as `ip-updated`.
+
+```bash
+$ bun run cli host:network pve1 [--scan]                   # the layout as a tree (scans if never scanned)
+$ bun run cli host:ips pve1 --subnet 203.0.113.0/28 --status free|used|reserved|conflict|noted [--search web]
+$ bun run cli host:ip pve1 203.0.113.11 --reserve --note "customer 42"
+$ bun run cli host:ip pve1 203.0.113.11 --release --note ""   # --note "" removes the note
 ```
 
 ## Deployment

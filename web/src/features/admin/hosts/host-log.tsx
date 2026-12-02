@@ -19,6 +19,7 @@ export const HOST_EVENTS: Record<string, EventInfo> = {
   updated: { label: "Updated", tone: "neutral" },
   "secret-rotated": { label: "Secret replaced", tone: "warn" },
   "connection-tested": { label: "Connection tested", tone: "neutral" },
+  "ip-updated": { label: "Address noted", tone: "neutral" },
   deleted: { label: "Removed", tone: "bad" },
 }
 
@@ -31,6 +32,9 @@ const FIELD_LABELS: Record<string, string> = {
   notes: "Notes",
   tags: "Tags",
   nodeName: "Node",
+  address: "Address",
+  reserved: "Reserved",
+  note: "Note",
 }
 
 /** One line for a connection check: "Connected: PVE 9.0.3 on pve" or "Failed: …". */
@@ -48,7 +52,8 @@ function describeEntry(entry: HostLogEntry): string[] {
   if (entry.event === "connection-tested") return [describeCheck(details)]
   const { check, ...rest } = details
   const lines = describeChanges(rest, FIELD_LABELS)
-  if (check && typeof check === "object") lines.push(describeCheck(check as Record<string, unknown>))
+  if (check && typeof check === "object")
+    lines.push(describeCheck(check as Record<string, unknown>))
   return lines
 }
 

@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { NestFactory } from '@nestjs/core';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { HostsService } from '../hosts/hosts.service.js';
+import { HostNetworkService } from '../hosts/network/host-network.service.js';
 import { UsersService } from '../users/users.service.js';
 import { CliModule } from './cli.module.js';
 import {
@@ -19,6 +20,7 @@ import {
   updateHost,
   type HostServices,
 } from './host.commands.js';
+import { listIps, showNetwork, updateIp, type NetworkServices } from './network.commands.js';
 import { createPrompter } from './prompt.js';
 import {
   CliError,
@@ -60,7 +62,9 @@ Commands:
       -y, --yes               Don't ask to confirm
 
   host:add                    Add a Proxmox host (one node). The connection is checked first;
-                              the token secret is always asked for, never a flag.
+                              the token secret comes from --from or is asked for, never a flag.
+      --from <file.json>      Details from scripts/pve-enroll.sh, run on the node
+                              (flags override its values; --tag adds to its tags)
       --name <name>  --url <host[:port]>  --token-id <user@realm!name>   Asked when absent
       --fingerprint <sha256>  Pin the API's certificate (Proxmox's own is self-signed)
       --tag <tag>             Repeat for several
@@ -92,6 +96,20 @@ Commands:
   host:delete <name|id>       Remove a host from virtman (the Proxmox node isn't touched)
       -y, --yes               Don't ask to confirm
 
+  host:network <name|id>      The node's network as read from Proxmox: interfaces, subnets,
+                              guests and their addresses (scans first if it never has)
+      --scan                  Read it from Proxmox again now
+
+  host:ips <name|id>          Every IPv4 address in the host's subnets and what uses it
+      --subnet <cidr>         One subnet
+      --status free|used|reserved|conflict|noted
+      --search <text>         Part of an address, a guest's name or id, or a note
+      --order asc|desc  --page <n>  --page-size <n>   (default 100)
+
+  host:ip <name|id> <address> Virtman's own record of an address (the node isn't changed)
+      --reserve | --release   Keep it off new VMs, or not
+      --note <text>           A note; --note '' removes it
+
   -h, --help                  Show this help
 
 Nothing may leave virtman without an enabled admin: demoting, disabling or deleting
@@ -103,10 +121,11 @@ Examples:
   bun run cli user:update bob@example.com --disable
   printf '%s\\n' a@b.c "$PW" "$PW" | bun run cli user:create --no-admin
   bun run cli host:add --name pve1 --url pve1.lan --token-id 'root@pam!virtman' --tag prod
+  bun run cli host:add --from virtman-pve1.json
   bun run cli host:list --tag prod --health failing
 `;
 
-type Command = (services: UserServices & HostServices, io: CommandIo) => Promise<void>;
+type Command = (services: UserServices & HostServices & NetworkServices, io: CommandIo) => Promise<void>;
 
 function route(argv: string[]): Command | number {
   const { values, positionals } = parseArgs({
@@ -135,8 +154,14 @@ function route(argv: string[]): Command | number {
       unpin: { type: 'boolean' },
       tag: { type: 'string', multiple: true },
       notes: { type: 'string' },
+      note: { type: 'string' },
       health: { type: 'string' },
       force: { type: 'boolean' },
+      from: { type: 'string' },
+      scan: { type: 'boolean' },
+      subnet: { type: 'string' },
+      reserve: { type: 'boolean' },
+      release: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -145,7 +170,9 @@ function route(argv: string[]): Command | number {
     process.stdout.write(USAGE);
     return command || values.help ? 0 : 1;
   }
-  if (extra.length) throw new CliError(`Unexpected argument: ${extra[0]}`);
+  // host:ip takes a second argument, the address.
+  const [second, ...more] = extra;
+  if (command === 'host:ip' ? more.length : extra.length) throw new CliError(`Unexpected argument: ${(command === 'host:ip' ? more : extra)[0]}`);
 
   switch (command) {
     case 'user:create':
@@ -172,6 +199,12 @@ function route(argv: string[]): Command | number {
       return (s, io) => updateHost(s, target, { ...values, tag: values.tag?.filter(Boolean) }, io);
     case 'host:delete':
       return (s, io) => deleteHost(s, target, { yes: values.yes }, io);
+    case 'host:network':
+      return (s, io) => showNetwork(s, target, { scan: values.scan }, io);
+    case 'host:ips':
+      return (s, io) => listIps(s, target, { ...values, tag: undefined } as unknown as Record<string, string | undefined>, io);
+    case 'host:ip':
+      return (s, io) => updateIp(s, target, second, values, io);
     default:
       process.stderr.write(`Unknown command: ${command}\n\n${USAGE}`);
       return 1;
@@ -188,7 +221,7 @@ async function main(argv: string[]): Promise<number> {
   const hosts = app.get(HostsService);
   try {
     await command(
-      { accounts, users: app.get(UsersService), hosts },
+      { accounts, users: app.get(UsersService), hosts, network: app.get(HostNetworkService) },
       { prompter, print: (line) => process.stdout.write(`${line}\n`) },
     );
     return 0;

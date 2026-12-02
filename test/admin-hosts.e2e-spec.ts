@@ -80,6 +80,13 @@ describe('Admin: hosts (e2e)', () => {
     await as(user).get(`/hosts/certificate?url=${encodeURIComponent(pve.url)}`).expect(403);
   });
 
+  it('serves the enrolment script to admins only', async () => {
+    const res = await as(admin).get('/hosts/enrol-script').expect(200);
+    expect(res.headers['content-disposition']).toContain('pve-enroll.sh');
+    expect(res.text ?? res.body.toString()).toMatch(/^#!\/usr\/bin\/env bash/);
+    await http().get('/api/admin/hosts/enrol-script').expect(401);
+  });
+
   describe('create', () => {
     it('checks the connection, stores the result, and never returns the secret', async () => {
       const res = await as(admin)

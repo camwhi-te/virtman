@@ -1,4 +1,10 @@
-import { BanIcon, CheckCircle2Icon, EllipsisIcon, PlugZapIcon, Trash2Icon } from "lucide-react"
+import {
+  BanIcon,
+  CheckCircle2Icon,
+  EllipsisIcon,
+  PlugZapIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
@@ -41,9 +47,17 @@ export function HostActions({ host }: { host: Host }) {
               description: `Proxmox VE ${check.version}${check.node ? ` on ${check.node}` : ""}.`,
               type: "success",
             })
-          : toast.add({ title: "Connection failed", description: `${check.message}.`, type: "error" }),
+          : toast.add({
+              title: "Connection failed",
+              description: `${check.message}.`,
+              type: "error",
+            }),
       onError: (error) =>
-        toast.add({ title: "Couldn't run the test", description: describeAdminError(error, "host"), type: "error" }),
+        toast.add({
+          title: "Couldn't run the test",
+          description: describeAdminError(error, "host"),
+          type: "error",
+        }),
     })
 
   const setEnabled = (enabled: boolean) =>
@@ -51,12 +65,18 @@ export function HostActions({ host }: { host: Host }) {
       { enabled },
       {
         onSuccess: () => {
-          toast.add({ title: enabled ? "Host enabled" : "Host disabled", description: host.name, type: "success" })
+          toast.add({
+            title: enabled ? "Host enabled" : "Host disabled",
+            description: host.name,
+            type: "success",
+          })
           setConfirm(null)
         },
         onError: (error) =>
           toast.add({
-            title: enabled ? "Couldn't enable the host" : "Couldn't disable the host",
+            title: enabled
+              ? "Couldn't enable the host"
+              : "Couldn't disable the host",
             description: describeAdminError(error, "host"),
             type: "error",
           }),
@@ -65,12 +85,29 @@ export function HostActions({ host }: { host: Host }) {
 
   return (
     <div className="flex items-center gap-2">
-      <Button variant="outline" onClick={runTest} disabled={test.isPending} aria-busy={test.isPending || undefined}>
-        {test.isPending ? <Spinner data-icon="inline-start" /> : <PlugZapIcon data-icon="inline-start" />}
+      <Button
+        variant="outline"
+        onClick={runTest}
+        disabled={test.isPending}
+        aria-busy={test.isPending || undefined}
+      >
+        {test.isPending ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <PlugZapIcon data-icon="inline-start" />
+        )}
         Test connection
       </Button>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label={`More actions for ${host.name}`} />}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={`More actions for ${host.name}`}
+            />
+          }
+        >
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
@@ -81,7 +118,10 @@ export function HostActions({ host }: { host: Host }) {
                 Disable host…
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem onClick={() => setEnabled(true)} disabled={update.isPending}>
+              <DropdownMenuItem
+                onClick={() => setEnabled(true)}
+                disabled={update.isPending}
+              >
                 <CheckCircle2Icon />
                 Enable host
               </DropdownMenuItem>
@@ -89,7 +129,10 @@ export function HostActions({ host }: { host: Host }) {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirm("delete")}>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => setConfirm("delete")}
+            >
               <Trash2Icon />
               Remove host…
             </DropdownMenuItem>
@@ -106,23 +149,43 @@ export function HostActions({ host }: { host: Host }) {
         pending={update.isPending}
         onConfirm={() => setEnabled(false)}
       />
-      <DeleteDialog host={host} open={confirm === "delete"} onClose={() => setConfirm(null)} />
+      <DeleteDialog
+        host={host}
+        open={confirm === "delete"}
+        onClose={() => setConfirm(null)}
+      />
     </div>
   )
 }
 
-function DeleteDialog({ host, open, onClose }: { host: Host; open: boolean; onClose: () => void }) {
+function DeleteDialog({
+  host,
+  open,
+  onClose,
+}: {
+  host: Host
+  open: boolean
+  onClose: () => void
+}) {
   const remove = useDeleteHost()
   const navigate = useNavigate()
   const confirm = () =>
     remove.mutate(host.id, {
       onSuccess: () => {
-        toast.add({ title: "Host removed", description: `${host.name} was removed from virtman.`, type: "success" })
+        toast.add({
+          title: "Host removed",
+          description: `${host.name} was removed from virtman.`,
+          type: "success",
+        })
         onClose()
         void navigate("/admin/hosts", { replace: true })
       },
       onError: (error) =>
-        toast.add({ title: "Couldn't remove the host", description: describeAdminError(error, "host"), type: "error" }),
+        toast.add({
+          title: "Couldn't remove the host",
+          description: describeAdminError(error, "host"),
+          type: "error",
+        }),
     })
   return (
     <Confirm
@@ -163,7 +226,11 @@ function Confirm({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={pending} onClick={onConfirm}>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={pending}
+            onClick={onConfirm}
+          >
             {pending ? <Spinner data-icon="inline-start" /> : null}
             {action}
           </AlertDialogAction>

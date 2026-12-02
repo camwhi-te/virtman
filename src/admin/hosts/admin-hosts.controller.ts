@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query, StreamableFile } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { logListQuerySchema, type LogListQuery } from '../../common/log-list-query.js';
@@ -18,6 +20,9 @@ import type { PublicUser } from '../../users/user.entity.js';
 import { AdminPolicy } from '../admin.policy.js';
 
 const idParam = { schema: hostIdSchema };
+
+/** scripts/pve-enroll.sh, from src/admin/hosts or dist/admin/hosts alike. */
+const ENROL_SCRIPT = join(import.meta.dirname, '../../../scripts/pve-enroll.sh');
 
 /**
  * Proxmox hosts. A create, or an edit to how a host is reached, is checked
@@ -40,6 +45,15 @@ export class AdminHostsController {
   @Get('tags')
   async tags() {
     return { tags: await this.hosts.tags() };
+  }
+
+  /** The script to run on a node: it makes a token and prints the host's details as JSON to import. */
+  @Get('enrol-script')
+  @Header('content-type', 'text/x-shellscript; charset=utf-8')
+  @Header('content-disposition', 'attachment; filename="pve-enroll.sh"')
+  @Header('cache-control', 'no-store')
+  async enrolScript() {
+    return new StreamableFile(await readFile(ENROL_SCRIPT));
   }
 
   /** `?url=`: the certificate that address presents, to confirm before pinning it. */

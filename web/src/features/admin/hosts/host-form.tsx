@@ -7,13 +7,30 @@ import { SubmitButton } from "@/components/form/submit-button"
 import { useSchemaForm } from "@/components/form/use-schema-form"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
 import { describeAdminError, isConflict } from "../describe-error"
-import { failedCheck, useFetchCertificate, type Certificate, type FailedCheck, type Host } from "./api"
+import {
+  failedCheck,
+  useFetchCertificate,
+  type Certificate,
+  type FailedCheck,
+  type Host,
+} from "./api"
 import { hostFormSchema } from "./schemas"
 import { TagInput } from "./tag-input"
 
@@ -29,7 +46,8 @@ export interface HostFormSubmit {
 }
 
 /**
- * A host's settings, for adding one (`host` absent) or editing one.
+ * A host's settings, for adding one (`host` absent, optionally prefilled
+ * from `initial`, e.g. an imported enrolment file) or editing one.
  *
  * The server checks the connection before saving. When that fails, the
  * reason shows here with a way on: pin the certificate it presented (a
@@ -37,6 +55,7 @@ export interface HostFormSubmit {
  */
 export function HostForm({
   host,
+  initial,
   pending,
   error,
   onSubmit,
@@ -44,6 +63,8 @@ export function HostForm({
   footer,
 }: {
   host?: Host
+  /** Starting values when adding. Remount (change the key) to apply new ones. */
+  initial?: Partial<HostFormSubmit>
   pending: boolean
   error: unknown
   onSubmit: (values: HostFormSubmit, options: { force: boolean }) => void
@@ -52,21 +73,25 @@ export function HostForm({
   footer?: (state: { reset: () => void }) => ReactNode
 }) {
   const editing = !!host
-  const [url, setUrl] = useState(host?.url ?? "")
-  const [fingerprint, setFingerprint] = useState(host?.fingerprint ?? "")
-  const [tags, setTags] = useState<string[]>(host?.tags ?? [])
+  const start: Partial<HostFormSubmit> = host ?? initial ?? {}
+  const [url, setUrl] = useState(start.url ?? "")
+  const [fingerprint, setFingerprint] = useState(start.fingerprint ?? "")
+  const [tags, setTags] = useState<string[]>(start.tags ?? [])
   const last = useRef<HostFormSubmit | null>(null)
 
-  const { errors, formProps } = useSchemaForm(hostFormSchema({ secretRequired: !editing }), (values) => {
-    const submit: HostFormSubmit = {
-      ...values,
-      fingerprint: values.fingerprint || null,
-      notes: values.notes.trim() || null,
-      tags,
+  const { errors, formProps } = useSchemaForm(
+    hostFormSchema({ secretRequired: !editing }),
+    (values) => {
+      const submit: HostFormSubmit = {
+        ...values,
+        fingerprint: values.fingerprint || null,
+        notes: values.notes.trim() || null,
+        tags,
+      }
+      last.current = submit
+      onSubmit(submit, { force: false })
     }
-    last.current = submit
-    onSubmit(submit, { force: false })
-  })
+  )
 
   const check = failedCheck(error)
   const resubmit = (changes: Partial<HostFormSubmit>, force: boolean) => {
@@ -75,9 +100,9 @@ export function HostForm({
     onSubmit(last.current, { force })
   }
   const reset = () => {
-    setUrl(host?.url ?? "")
-    setFingerprint(host?.fingerprint ?? "")
-    setTags(host?.tags ?? [])
+    setUrl(start.url ?? "")
+    setFingerprint(start.fingerprint ?? "")
+    setTags(start.tags ?? [])
   }
 
   return (
@@ -95,17 +120,24 @@ export function HostForm({
           />
         ) : (
           <FormAlert>
-            {error && !(isConflict(error) && errors.name) ? describeAdminError(error, "host") : null}
+            {error && !(isConflict(error) && errors.name)
+              ? describeAdminError(error, "host")
+              : null}
           </FormAlert>
         )}
 
         <TextField
           name="name"
           label="Name"
-          defaultValue={host?.name}
+          defaultValue={start.name}
           autoComplete="off"
           placeholder="pve1"
-          error={errors.name ?? (isConflict(error) ? "Another host already has this name." : undefined)}
+          error={
+            errors.name ??
+            (isConflict(error)
+              ? "Another host already has this name."
+              : undefined)
+          }
           description="What virtman calls it. Usually the node's own name."
         />
         <TextField
@@ -124,7 +156,7 @@ export function HostForm({
         <TextField
           name="tokenId"
           label="API token ID"
-          defaultValue={host?.tokenId}
+          defaultValue={start.tokenId}
           placeholder="root@pam!virtman"
           autoComplete="off"
           spellCheck={false}
@@ -135,15 +167,22 @@ export function HostForm({
           description={
             <>
               In Proxmox: Datacenter → Permissions → API Tokens, or{" "}
-              <code className="font-mono text-xs">pveum user token add root@pam virtman --privsep 0</code>
+              <code className="font-mono text-xs">
+                pveum user token add root@pam virtman --privsep 0
+              </code>
             </>
           }
         />
         <PasswordField
           name="tokenSecret"
           label={editing ? "New token secret" : "API token secret"}
+          defaultValue={editing ? undefined : start.tokenSecret}
           autoComplete="new-password"
-          placeholder={editing ? "Leave blank to keep the current secret" : "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"}
+          placeholder={
+            editing
+              ? "Leave blank to keep the current secret"
+              : "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+          }
           className="font-mono"
           error={errors.tokenSecret}
           description={
@@ -159,7 +198,7 @@ export function HostForm({
           error={errors.fingerprint}
         />
         <TagInput value={tags} onChange={setTags} />
-        <NotesField defaultValue={host?.notes ?? ""} error={errors.notes} />
+        <NotesField defaultValue={start.notes ?? ""} error={errors.notes} />
 
         <div className="flex flex-wrap justify-end gap-2">
           {footer?.({ reset })}
@@ -184,7 +223,9 @@ function CheckFailure({
   onPin: (fingerprint: string) => void
   onForce: () => void
 }) {
-  const certificateProblem = (check.code === "tls-untrusted" || check.code === "fingerprint-mismatch") && check.fingerprint
+  const certificateProblem =
+    (check.code === "tls-untrusted" || check.code === "fingerprint-mismatch") &&
+    check.fingerprint
   return (
     <Alert variant="destructive" role="alert">
       {certificateProblem ? <ShieldAlertIcon /> : <CircleAlertIcon />}
@@ -204,23 +245,41 @@ function CheckFailure({
                 ? "Proxmox nodes use a self-signed certificate by default. If this fingerprint matches the node's, pin it to trust exactly this certificate:"
                 : "If the node's certificate was renewed or replaced on purpose, pin the new one:"}
             </p>
-            <code translate="no" className="block rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-all text-foreground">
+            <code
+              translate="no"
+              className="block rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-all text-foreground"
+            >
               {check.fingerprint}
             </code>
             <p className="text-xs">
-              Compare it on the node: Datacenter → node → System → Certificates, or{" "}
-              <code className="font-mono">openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256</code>
+              Compare it on the node: Datacenter → node → System → Certificates,
+              or{" "}
+              <code className="font-mono">
+                openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint
+                -sha256
+              </code>
             </p>
           </>
         ) : null}
         <div className="flex flex-wrap gap-2">
           {certificateProblem ? (
-            <Button type="button" size="sm" disabled={pending} onClick={() => onPin(check.fingerprint!)}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={pending}
+              onClick={() => onPin(check.fingerprint!)}
+            >
               {pending ? <Spinner data-icon="inline-start" /> : null}
               Pin and save
             </Button>
           ) : null}
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onForce}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={onForce}
+          >
             Save anyway
           </Button>
         </div>
@@ -270,7 +329,12 @@ function FingerprintField({
           aria-describedby={`${id}-help`}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="xs" variant="secondary" disabled={!url.trim() || fetchCert.isPending} onClick={fetchNow}>
+          <InputGroupButton
+            size="xs"
+            variant="secondary"
+            disabled={!url.trim() || fetchCert.isPending}
+            onClick={fetchNow}
+          >
             {fetchCert.isPending ? <Spinner /> : null}
             Fetch
           </InputGroupButton>
@@ -291,14 +355,25 @@ function FingerprintField({
         </p>
       ) : null}
       {cert ? (
-        <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm" aria-live="polite">
+        <div
+          className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm"
+          aria-live="polite"
+        >
           <p className="flex items-center gap-2 font-medium">
             {cert.trusted ? (
-              <ShieldCheckIcon className="size-4 text-online" aria-hidden="true" />
+              <ShieldCheckIcon
+                className="size-4 text-online"
+                aria-hidden="true"
+              />
             ) : (
-              <ShieldAlertIcon className="size-4 text-signal" aria-hidden="true" />
+              <ShieldAlertIcon
+                className="size-4 text-signal"
+                aria-hidden="true"
+              />
             )}
-            {cert.trusted ? "Trusted by a certificate authority: no pin needed" : "Not trusted by a certificate authority"}
+            {cert.trusted
+              ? "Trusted by a certificate authority: no pin needed"
+              : "Not trusted by a certificate authority"}
           </p>
           <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
             <dt className="text-muted-foreground">Subject</dt>
@@ -315,10 +390,17 @@ function FingerprintField({
             </dd>
           </dl>
           {value.trim().toUpperCase() === cert.fingerprint ? (
-            <p className="text-xs text-muted-foreground">This is the pinned certificate.</p>
+            <p className="text-xs text-muted-foreground">
+              This is the pinned certificate.
+            </p>
           ) : (
             <div>
-              <Button type="button" size="sm" variant="outline" onClick={() => onChange(cert.fingerprint)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onChange(cert.fingerprint)}
+              >
                 Use this fingerprint
               </Button>
             </div>
@@ -329,7 +411,13 @@ function FingerprintField({
   )
 }
 
-function NotesField({ defaultValue, error }: { defaultValue: string; error?: string }) {
+function NotesField({
+  defaultValue,
+  error,
+}: {
+  defaultValue: string
+  error?: string
+}) {
   const id = useId()
   return (
     <Field data-invalid={error ? true : undefined}>

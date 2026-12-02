@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -289,6 +290,33 @@ export class HostsService {
   /** log_hosts for one host; works after deletion too, since the log keeps no foreign key. */
   auditHistory(id: string, query: LogListQuery) {
     return this.log.list(id, query);
+  }
+
+  /**
+   * How to reach a host's API, secret included, and its node name (asking
+   * the node if no check has found it yet). For other services that talk to
+   * Proxmox; never returned by the API.
+   */
+  async connection(id: string): Promise<{ host: HostView; target: ProxmoxTarget; node: string }> {
+    const row = await this.withSecret(id);
+    let tokenSecret: string;
+    try {
+      tokenSecret = this.secrets.open(row.tokenSecret, id);
+    } catch (error) {
+      if (!(error instanceof SecretUnreadableError)) throw error;
+      throw new BadRequestException(`${error.message}`);
+    }
+    const target: ProxmoxTarget = { url: row.url, tokenId: row.tokenId, fingerprint: row.fingerprint, tokenSecret };
+    let node = row.nodeName;
+    if (!node) {
+      const check = await this.proxmox.probe(target);
+      if (!check.ok) throw new BadGatewayException({ message: `Couldn't reach the host: ${check.message}`, code: check.code });
+      node = check.node;
+    }
+    if (!node) {
+      throw new BadGatewayException("The node's name couldn't be read: the API token needs Sys.Audit on /");
+    }
+    return { host: await this.get(id), target, node };
   }
 
   /** Waits for log writes in flight (the CLI exits right after a change). */

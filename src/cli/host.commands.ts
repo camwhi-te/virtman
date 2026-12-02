@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { z } from 'zod';
 import type { HostChangeSource } from '../hosts/host-log.service.js';
 import {
   fingerprintSchema,
+  hostEnrolmentSchema,
   hostListQuerySchema,
   hostNameSchema,
   hostUrlSchema,
@@ -35,6 +37,8 @@ export interface HostOptions {
   disable?: boolean;
   force?: boolean;
   yes?: boolean;
+  /** A JSON file from scripts/pve-enroll.sh. */
+  from?: string;
 }
 
 // ------------------------------------------------------------------- host:add
@@ -47,17 +51,29 @@ export interface HostOptions {
  */
 export async function addHost(services: HostServices, options: HostOptions, io: CommandIo): Promise<void> {
   if (options.enable && options.disable) throw new CliError('Pass --enable or --disable, not both.');
-  const name = await valueOrAsk(io, hostNameSchema, options.name, 'name', 'Name: ');
-  const url = await valueOrAsk(io, hostUrlSchema, options.url, 'url', 'API address (e.g. pve1.example.com:8006): ');
-  const tokenId = await valueOrAsk(io, tokenIdSchema, options['token-id'], 'token-id', 'Token ID (user@realm!name): ');
-  const tokenSecret = await askSecret(io);
-  let fingerprint = options.fingerprint !== undefined ? parseOrThrow(fingerprintSchema, options.fingerprint, 'fingerprint') : null;
-  const tags = parseOrThrow(tagsSchema, options.tag ?? [], 'tag');
+  const file = options.from ? await readEnrolment(options.from) : null;
+
+  const name = await valueOrAsk(io, hostNameSchema, options.name ?? file?.name, 'name', 'Name: ');
+  const url = await valueOrAsk(io, hostUrlSchema, options.url ?? file?.url, 'url', 'API address (e.g. pve1.example.com:8006): ');
+  const tokenId = await valueOrAsk(
+    io,
+    tokenIdSchema,
+    options['token-id'] ?? file?.tokenId,
+    'token-id',
+    'Token ID (user@realm!name): ',
+  );
+  const tokenSecret = file?.tokenSecret ?? (await askSecret(io));
+  let fingerprint =
+    options.fingerprint !== undefined
+      ? parseOrThrow(fingerprintSchema, options.fingerprint, 'fingerprint')
+      : (file?.fingerprint ?? null);
+  const tags = parseOrThrow(tagsSchema, [...(file?.tags ?? []), ...(options.tag ?? [])], 'tag');
+  const notes = options.notes !== undefined ? options.notes.trim() || null : (file?.notes ?? null);
 
   for (;;) {
     try {
       const { host, check } = await services.hosts.create(
-        { name, url, tokenId, tokenSecret, fingerprint, tags, enabled: !options.disable, notes: options.notes?.trim() || null, force: !!options.force },
+        { name, url, tokenId, tokenSecret, fingerprint, tags, enabled: !options.disable, notes, force: !!options.force },
         CLI,
       );
       io.print(`Added ${host.name} (${host.id}).`);
@@ -239,6 +255,22 @@ export async function deleteHost(
 }
 
 // -------------------------------------------------------------------- helpers
+
+/** A file from scripts/pve-enroll.sh, validated. */
+async function readEnrolment(path: string) {
+  let json: unknown;
+  try {
+    json = JSON.parse(await readFile(path, 'utf8'));
+  } catch (error) {
+    throw new CliError(`Couldn't read ${path}: ${(error as Error).message}`);
+  }
+  const result = hostEnrolmentSchema.safeParse(json);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new CliError(`${path}: ${issue?.path.length ? `${issue.path.join('.')}: ` : ''}${issue?.message}`);
+  }
+  return result.data;
+}
 
 /** The failed check in a 422 from the service, or null for any other error. */
 function failedCheck(error: unknown): Extract<CheckResult, { ok: false }> | null {

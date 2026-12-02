@@ -3,13 +3,31 @@ import { Link } from "react-router"
 
 import { DataTable, type Column } from "@/components/data-table/data-table"
 import { TablePagination } from "@/components/data-table/table-pagination"
-import { TableFilter, TableSearch, TableToolbar } from "@/components/data-table/table-toolbar"
+import {
+  TableFilter,
+  TableSearch,
+  TableToolbar,
+} from "@/components/data-table/table-toolbar"
 import { SectionError } from "@/components/feedback/section-error"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { formatDateTime, timeAgo } from "@/lib/format"
 import { listQuery, useListParams } from "@/lib/list-params"
-import { HOST_FILTERS, HOST_SORTS, useAdminHosts, useHostTags, type Host, type HostSort } from "./api"
+import {
+  HOST_FILTERS,
+  HOST_SORTS,
+  useAdminHosts,
+  useHostTags,
+  type Host,
+  type HostSort,
+} from "./api"
 import { EnabledBadge, HealthBadge, TagList } from "./host-badges"
 
 const STATUS_OPTIONS = [
@@ -33,9 +51,15 @@ export function HostsTable() {
   const { params } = list
   const query = useAdminHosts(listQuery(params))
   const tags = useHostTags()
-  const tagOptions = (tags.data ?? []).map((t) => ({ value: t.tag, label: `${t.tag} (${t.hosts})` }))
+  const tagOptions = (tags.data ?? []).map((t) => ({
+    value: t.tag,
+    label: `${t.tag} (${t.hosts})`,
+  }))
   // A tag from a link that no host has any more still shows as selected.
-  if (params.filters.tag && !tagOptions.some((o) => o.value === params.filters.tag)) {
+  if (
+    params.filters.tag &&
+    !tagOptions.some((o) => o.value === params.filters.tag)
+  ) {
     tagOptions.push({ value: params.filters.tag, label: params.filters.tag })
   }
 
@@ -58,7 +82,9 @@ export function HostsTable() {
       header: "API address",
       sortKey: "url",
       className: "font-mono text-xs",
-      cell: (host) => <span translate="no">{host.url.replace(/^https:\/\//, "")}</span>,
+      cell: (host) => (
+        <span translate="no">{host.url.replace(/^https:\/\//, "")}</span>
+      ),
     },
     {
       id: "node",
@@ -67,7 +93,11 @@ export function HostsTable() {
         host.nodeName ? (
           <span className="flex flex-col">
             <span translate="no">{host.nodeName}</span>
-            {host.clusterName ? <span className="text-xs text-muted-foreground">cluster {host.clusterName}</span> : null}
+            {host.clusterName ? (
+              <span className="text-xs text-muted-foreground">
+                cluster {host.clusterName}
+              </span>
+            ) : null}
           </span>
         ) : (
           <span className="text-muted-foreground">—</span>
@@ -87,15 +117,28 @@ export function HostsTable() {
         <span className="flex flex-col items-start gap-0.5">
           <HealthBadge host={host} />
           {host.lastCheckAt ? (
-            <time dateTime={host.lastCheckAt} title={formatDateTime(host.lastCheckAt)} className="text-xs text-muted-foreground">
+            <time
+              dateTime={host.lastCheckAt}
+              title={formatDateTime(host.lastCheckAt)}
+              className="text-xs text-muted-foreground"
+            >
               {timeAgo(host.lastCheckAt)}
             </time>
           ) : null}
         </span>
       ),
     },
-    { id: "status", header: "Status", cell: (host) => <EnabledBadge enabled={host.enabled} /> },
-    { id: "tags", header: "Tags", className: "whitespace-normal", cell: (host) => <TagList tags={host.tags} /> },
+    {
+      id: "status",
+      header: "Status",
+      cell: (host) => <EnabledBadge enabled={host.enabled} />,
+    },
+    {
+      id: "tags",
+      header: "Tags",
+      className: "whitespace-normal",
+      cell: (host) => <TagList tags={host.tags} />,
+    },
   ]
 
   return (
@@ -143,7 +186,11 @@ export function HostsTable() {
       </TableToolbar>
 
       {query.isError && !query.data ? (
-        <SectionError title="Hosts couldn't be loaded" error={query.error} onRetry={() => void query.refetch()} />
+        <SectionError
+          title="Hosts couldn't be loaded"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
       ) : (
         <>
           <DataTable
@@ -164,7 +211,9 @@ export function HostsTable() {
                       <SearchXIcon />
                     </EmptyMedia>
                     <EmptyTitle>No hosts match</EmptyTitle>
-                    <EmptyDescription>Try another search, or clear the filters.</EmptyDescription>
+                    <EmptyDescription>
+                      Try another search, or clear the filters.
+                    </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
                     <Button variant="outline" onClick={list.clear}>
@@ -186,7 +235,8 @@ export function HostsTable() {
                     </EmptyMedia>
                     <EmptyTitle>No hosts yet</EmptyTitle>
                     <EmptyDescription>
-                      Add a Proxmox VE node with an API token, and virtman checks it can reach it.
+                      Add a Proxmox VE node with an API token, and virtman
+                      checks it can reach it.
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>

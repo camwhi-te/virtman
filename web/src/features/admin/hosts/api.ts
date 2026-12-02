@@ -1,4 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import { api, ApiError, queryString } from "@/lib/api"
 import type { Page } from "@/lib/list-params"
@@ -25,8 +30,21 @@ export interface Host {
 }
 
 export type CheckResult =
-  | { ok: true; at: string; version: string; release: string | null; node: string | null; cluster: string | null }
-  | { ok: false; at: string; code: string; message: string; fingerprint?: string }
+  | {
+      ok: true
+      at: string
+      version: string
+      release: string | null
+      node: string | null
+      cluster: string | null
+    }
+  | {
+      ok: false
+      at: string
+      code: string
+      message: string
+      fingerprint?: string
+    }
 
 export type FailedCheck = Extract<CheckResult, { ok: false }>
 
@@ -55,7 +73,13 @@ export interface HostLogEntry {
   createdAt: string
 }
 
-export const HOST_SORTS = ["name", "url", "createdAt", "updatedAt", "lastCheckAt"] as const
+export const HOST_SORTS = [
+  "name",
+  "url",
+  "createdAt",
+  "updatedAt",
+  "lastCheckAt",
+] as const
 export type HostSort = (typeof HOST_SORTS)[number]
 export const HOST_FILTERS = ["tag", "status", "health"] as const
 
@@ -66,7 +90,8 @@ export const adminHostKeys = {
   list: (query: Query) => ["admin", "hosts", "list", query] as const,
   tags: ["admin", "hosts", "tags"] as const,
   detail: (id: string) => ["admin", "hosts", "detail", id] as const,
-  auditLog: (id: string, query: Query) => ["admin", "hosts", "detail", id, "audit-log", query] as const,
+  auditLog: (id: string, query: Query) =>
+    ["admin", "hosts", "detail", id, "audit-log", query] as const,
 }
 
 const base = (id: string) => `/admin/hosts/${encodeURIComponent(id)}`
@@ -82,7 +107,12 @@ export function useAdminHosts(query: Query) {
 export function useHostTags() {
   return useQuery({
     queryKey: adminHostKeys.tags,
-    queryFn: async () => (await api<{ tags: { tag: string; hosts: number }[] }>("/admin/hosts/tags")).tags,
+    queryFn: async () =>
+      (
+        await api<{ tags: { tag: string; hosts: number }[] }>(
+          "/admin/hosts/tags"
+        )
+      ).tags,
   })
 }
 
@@ -96,7 +126,8 @@ export function useAdminHost(id: string) {
 export function useHostAuditLog(id: string, query: Query) {
   return useQuery({
     queryKey: adminHostKeys.auditLog(id, query),
-    queryFn: () => api<Page<HostLogEntry>>(`${base(id)}/audit-log${queryString(query)}`),
+    queryFn: () =>
+      api<Page<HostLogEntry>>(`${base(id)}/audit-log${queryString(query)}`),
     placeholderData: keepPreviousData,
   })
 }
@@ -105,14 +136,19 @@ export function useHostAuditLog(id: string, query: Query) {
 export function useFetchCertificate() {
   return useMutation({
     mutationFn: async (url: string) =>
-      (await api<{ certificate: Certificate }>(`/admin/hosts/certificate${queryString({ url })}`)).certificate,
+      (
+        await api<{ certificate: Certificate }>(
+          `/admin/hosts/certificate${queryString({ url })}`
+        )
+      ).certificate,
   })
 }
 
 /** After any change, everything under admin/hosts is stale: lists, tags, logs. */
 function useInvalidate() {
   const queryClient = useQueryClient()
-  return () => void queryClient.invalidateQueries({ queryKey: adminHostKeys.all })
+  return () =>
+    void queryClient.invalidateQueries({ queryKey: adminHostKeys.all })
 }
 
 export interface HostInput {
@@ -131,7 +167,10 @@ export function useCreateHost() {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (input: HostInput) =>
-      api<{ host: Host; check: CheckResult }>("/admin/hosts", { method: "POST", body: { ...input } }),
+      api<{ host: Host; check: CheckResult }>("/admin/hosts", {
+        method: "POST",
+        body: { ...input },
+      }),
     onSuccess: () => invalidate(),
   })
 }
@@ -143,7 +182,10 @@ export function useUpdateHost(id: string) {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (changes: HostChanges) =>
-      api<{ host: Host; check: CheckResult | null }>(base(id), { method: "PATCH", body: { ...changes } }),
+      api<{ host: Host; check: CheckResult | null }>(base(id), {
+        method: "PATCH",
+        body: { ...changes },
+      }),
     onSuccess: ({ host }) => {
       queryClient.setQueryData(adminHostKeys.detail(id), host)
       invalidate()
@@ -155,7 +197,10 @@ export function useTestHost(id: string) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: () => api<{ host: Host; check: CheckResult }>(`${base(id)}/test`, { method: "POST" }),
+    mutationFn: () =>
+      api<{ host: Host; check: CheckResult }>(`${base(id)}/test`, {
+        method: "POST",
+      }),
     onSuccess: ({ host }) => {
       queryClient.setQueryData(adminHostKeys.detail(id), host)
       invalidate()
