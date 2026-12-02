@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, MonitorIcon, ServerIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { ArrowLeftIcon, CreditCardIcon, MonitorIcon, ServerIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 
 import { Brand } from "@/components/brand"
@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { to: "/admin/users", label: "Users", icon: UsersIcon },
   { to: "/admin/hosts", label: "Hosts", icon: ServerIcon },
   { to: "/admin/vms", label: "VMs", icon: MonitorIcon },
+  { to: "/admin/billing", label: "Billing", icon: CreditCardIcon },
 ]
 
 /**

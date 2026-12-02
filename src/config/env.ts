@@ -51,6 +51,16 @@ export const envSchema = z
      * 0 turns the worker off ("Sync now" still works).
      */
     VMS_SYNC_INTERVAL_MINUTES: z.coerce.number().min(0).max(1440).default(5),
+
+    /**
+     * Stripe secret (`sk_test_…`/`sk_live_…`) or restricted (`rk_…`) key.
+     * Optional: without it, billing reports itself as not configured.
+     */
+    STRIPE_SECRET_KEY: z
+      .string()
+      .trim()
+      .regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/, { message: 'Must be a Stripe secret key (sk_test_… or sk_live_…)' })
+      .optional(),
   })
   .refine(...mysqlNeedsUrl);
 

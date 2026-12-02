@@ -55,6 +55,7 @@ export const router = createBrowserRouter([
                   { path: "vms", lazy: page(() => import("@/pages/admin/vms")), errorElement: <RouteError /> },
                   { path: "vms/new", lazy: page(() => import("@/pages/admin/vm-new")), errorElement: <RouteError /> },
                   { path: "vms/:id", lazy: page(() => import("@/pages/admin/vm")), errorElement: <RouteError /> },
+                  { path: "billing", lazy: page(() => import("@/pages/admin/billing")), errorElement: <RouteError /> },
                   {
                     path: "*",
                     loader: () => {
