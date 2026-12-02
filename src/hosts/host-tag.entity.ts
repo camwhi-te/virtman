@@ -1,4 +1,4 @@
-import { Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, type Relation } from 'typeorm';
 import { Host } from './host.entity.js';
 
 /** A tag on a host, for grouping (`prod`, `lon1`, `gpu`). Deleted with the host. */
@@ -14,5 +14,5 @@ export class HostTag {
 
   @ManyToOne(() => Host, (host) => host.tags, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'host_id' })
-  host?: Host;
+  host?: Relation<Host>;
 }

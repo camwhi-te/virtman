@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, type Relation } from 'typeorm';
 import { Host } from '../host.entity.js';
 
 /**
@@ -17,7 +17,7 @@ export class HostIp {
 
   @ManyToOne(() => Host, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'host_id' })
-  host?: Host;
+  host?: Relation<Host>;
 
   @Column({ type: 'boolean', default: false })
   reserved: boolean;

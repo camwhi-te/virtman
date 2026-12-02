@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, Unique } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, Unique, type Relation } from 'typeorm';
 import { Host } from '../hosts/host.entity.js';
 import { User } from '../users/user.entity.js';
 import type { VmNic } from './vm-config.js';
@@ -22,7 +22,7 @@ export class Vm {
 
   @ManyToOne(() => Host, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'host_id' })
-  host?: Host;
+  host?: Relation<Host>;
 
   /** The user whose client area lists it; null until an admin assigns one. Syncs never change it. */
   @Index('idx_vms_owner_id')
@@ -31,7 +31,7 @@ export class Vm {
 
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'owner_id' })
-  owner?: User | null;
+  owner?: Relation<User> | null;
 
   @Column({ type: 'int' })
   vmid: number;
