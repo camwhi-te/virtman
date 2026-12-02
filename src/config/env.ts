@@ -53,6 +53,21 @@ export const envSchema = z
     VMS_SYNC_INTERVAL_MINUTES: z.coerce.number().min(0).max(1440).default(5),
 
     /**
+     * How often (seconds) the background worker samples every running VM's
+     * CPU, memory, disk and network use into `log_vm_metrics`. 0 turns it
+     * off (charts then show only what was sampled before; live views still work).
+     */
+    VM_METRICS_INTERVAL_SECONDS: z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 10 && v <= 3600), { message: 'Use 0 (off) or 10 to 3600 seconds' })
+      .default(60),
+    /** How long one-minute samples are kept. At least 25 hours: the 24-hour chart reads them. */
+    VM_METRICS_RAW_HOURS: z.coerce.number().int().min(25).max(24 * 31).default(48),
+    /** How long hourly rollups are kept. At least 31 days: the 30-day chart reads them. */
+    VM_METRICS_HOURLY_DAYS: z.coerce.number().int().min(31).max(3650).default(90),
+
+    /**
      * Stripe secret (`sk_test_…`/`sk_live_…`) or restricted (`rk_…`) key.
      * Optional: without it, billing reports itself as not configured.
      */

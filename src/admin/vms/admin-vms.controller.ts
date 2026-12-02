@@ -6,10 +6,12 @@ import { logListQuerySchema, type LogListQuery } from '../../common/log-list-que
 import type { Env } from '../../config/env.js';
 import { hostIdSchema } from '../../hosts/hosts.schemas.js';
 import type { PublicUser } from '../../users/user.entity.js';
+import { VmMetricsService } from '../../vms/metrics/vm-metrics.service.js';
 import type { VmChangeSource } from '../../vms/vm-log.service.js';
 import {
   assignOwnerSchema,
   createVmSchema,
+  metricsQuerySchema,
   powerSchema,
   syncSchema,
   updateVmSchema,
@@ -17,6 +19,7 @@ import {
   vmListQuerySchema,
   type AssignOwner,
   type CreateVm,
+  type MetricsQuery,
   type PowerAction,
   type UpdateVm,
   type VmListQuery,
@@ -37,6 +40,7 @@ const idParam = { schema: vmIdSchema };
 export class AdminVmsController {
   constructor(
     private readonly vms: VmsService,
+    private readonly metrics: VmMetricsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -106,6 +110,18 @@ export class AdminVmsController {
   @Get('vms/:id/audit-log')
   auditLog(@Param('id', idParam) id: string, @Query({ schema: logListQuerySchema }) query: LogListQuery) {
     return this.vms.history(id, query);
+  }
+
+  /** CPU, memory, disk and network use over `?range=1h|24h|7d|30d`, from the background samples. */
+  @Get('vms/:id/metrics')
+  metricsHistory(@Param('id', idParam) id: string, @Query({ schema: metricsQuerySchema }) query: MetricsQuery) {
+    return this.metrics.history(id, query.range);
+  }
+
+  /** The VM's use right now, from Proxmox (cached a few seconds). For a page that's open to poll. */
+  @Get('vms/:id/metrics/live')
+  metricsLive(@Param('id', idParam) id: string) {
+    return this.metrics.live(id);
   }
 
   /** What the create form offers on a host: next VMID, disk storages, ISOs, bridges. */

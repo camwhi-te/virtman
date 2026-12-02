@@ -57,6 +57,10 @@
   --chart-3: #4f8fb8;
   --chart-4: #8c6bb1;
   --chart-5: #9ba39f;
+  /* VM performance charts: series 1 (CPU, memory, read, in) and 2 (write, out).
+     Checked with the dataviz palette validator against --card (CVD, contrast). */
+  --metric-1: #2a6fd0;
+  --metric-2: #d4740e;
 
   /* Shape */
   --radius: 0.375rem;
@@ -117,4 +121,6 @@
   --chart-3: #74afd6;
   --chart-4: #b093d1;
   --chart-5: #5b6662;
+  --metric-1: #4a8ef0;
+  --metric-2: #d97f1e;
 }

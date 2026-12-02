@@ -169,3 +169,9 @@ export type AssignOwner = z.infer<typeof assignOwnerSchema>;
 
 /** Sync one host, or every enabled host when absent. */
 export const syncSchema = z.object({ hostId: hostIdSchema.optional() }).strict();
+
+/** `?range=1h|24h|7d|30d` for a VM's metrics (default 1h). */
+export const metricsQuerySchema = z.object({
+  range: z.enum(['1h', '24h', '7d', '30d']).default('1h'),
+});
+export type MetricsQuery = z.infer<typeof metricsQuerySchema>;

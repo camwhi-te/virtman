@@ -8,11 +8,12 @@ import { AdminHostNetworkController } from './hosts/admin-host-network.controlle
 import { AdminHostsController } from './hosts/admin-hosts.controller.js';
 import { AdminUsersController } from './users/admin-users.controller.js';
 import { VmsModule } from '../vms/vms.module.js';
+import { VmMetricsModule } from '../vms/metrics/vm-metrics.module.js';
 import { AdminVmsController } from './vms/admin-vms.controller.js';
 
 /** Everything under /api/admin: admins only (AdminPolicy). */
 @Module({
-  imports: [AccountsModule, HostsModule, VmsModule, BillingModule],
+  imports: [AccountsModule, HostsModule, VmsModule, VmMetricsModule, BillingModule],
   controllers: [AdminUsersController, AdminHostsController, AdminHostNetworkController, AdminVmsController, AdminBillingController],
   providers: [AdminPolicy],
 })

@@ -16,6 +16,8 @@ export interface FakeGuest {
   agent?: unknown[] | 'error';
   /** LXC: GET /lxc/{vmid}/interfaces. */
   interfaces?: unknown[];
+  /** Resource use, in the qemu list and /status/current (cpu, cpus, mem, maxmem, netin, diskwrite, uptime, …). */
+  stats?: Record<string, number>;
 }
 
 export interface FakeState {
@@ -155,7 +157,7 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       const sub = vmRoute[2] ?? '';
       if (!vm) return missing();
       if (method === 'GET' && sub === '/status/current') {
-        return send(200, { data: { vmid: vm.vmid, name: vm.name, status: vm.status, uptime: vm.status === 'running' ? 42 : 0, cpu: 0.05, mem: 256 * 1024 ** 2, maxdisk: 0, template: vm.template } });
+        return send(200, { data: { vmid: vm.vmid, name: vm.name, status: vm.status, uptime: vm.status === 'running' ? 42 : 0, cpu: 0.05, mem: 256 * 1024 ** 2, maxdisk: 0, template: vm.template, ...vm.stats } });
       }
       if (method === 'GET' && sub === '/pending') {
         return send(200, { data: Object.keys(vm.config).map((key) => ({ key, value: vm.config[key] })) });
@@ -197,7 +199,7 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
     if (guestRoute && guestRoute[1] === state.node) {
       const [, , type, vmid, what] = guestRoute;
       const list = type === 'qemu' ? state.qemu : state.lxc;
-      if (!vmid) return send(200, { data: list.map(({ vmid, name, status, template }) => ({ vmid, name, status, template })) });
+      if (!vmid) return send(200, { data: list.map(({ vmid, name, status, template, stats }) => ({ vmid, name, status, template, ...stats })) });
       const guest = list.find((g) => g.vmid === Number(vmid));
       if (!guest) return send(500, { data: null, message: `Configuration file 'nodes/${state.node}/${type}/${vmid}.conf' does not exist` });
       if (what === 'config') return send(200, { data: guest.config });

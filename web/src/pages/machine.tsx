@@ -4,6 +4,7 @@ import { useVm } from "@/features/vms/api"
 import { clientVmScope } from "@/features/vms/scope"
 import { VmHeader, VmPage, VmTabs } from "@/features/vms/vm-page"
 import { VmHardwareCard, VmOverviewGrid, VmRecordCard, VmRuntimeCard } from "@/features/vms/vm-overview"
+import { VmPerformance } from "@/features/vms/vm-performance"
 import { VmPowerActions } from "@/features/vms/vm-power-actions"
 
 /** One of the user's own VMs: the same page as the admin area's, without what only admins can do. */
@@ -28,6 +29,7 @@ export default function MachinePage() {
                   </VmOverviewGrid>
                 ),
               },
+              { value: "performance", label: "Performance", content: <VmPerformance scope={clientVmScope} vm={vm} /> },
             ]}
           />
         </>

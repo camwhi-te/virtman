@@ -8,6 +8,7 @@ import { VmOwnerLink } from "@/features/admin/vms/vm-owner"
 import { Badge } from "@/components/ui/badge"
 import { adminVmScope } from "@/features/vms/scope"
 import { VmHeader, VmPage, VmTabs } from "@/features/vms/vm-page"
+import { VmPerformance } from "@/features/vms/vm-performance"
 
 export default function AdminVmPage() {
   const { id = "" } = useParams()
@@ -34,6 +35,7 @@ export default function AdminVmPage() {
           <VmTabs
             tabs={[
               { value: "overview", label: "Overview", content: <VmOverview vm={vm} /> },
+              { value: "performance", label: "Performance", content: <VmPerformance scope={adminVmScope} vm={vm} /> },
               { value: "history", label: "History", content: <VmLog vmId={vm.id} /> },
             ]}
           />
