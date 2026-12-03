@@ -38,6 +38,9 @@ export interface Vm {
   uptime: number
   cpuUsage: number
   memoryUsedMib: number
+  /** Set while billing has it switched off (unpaid or cancelled); it can't be started until then. */
+  suspendedAt: string | null
+  suspendReason: "unpaid" | "cancelled" | null
   lastSyncedAt: string
   createdAt: string
   updatedAt: string

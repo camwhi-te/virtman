@@ -7,7 +7,7 @@ import { VmOverview } from "@/features/admin/vms/vm-overview"
 import { VmOwnerLink } from "@/features/admin/vms/vm-owner"
 import { Badge } from "@/components/ui/badge"
 import { adminVmScope } from "@/features/vms/scope"
-import { VmHeader, VmPage, VmTabs } from "@/features/vms/vm-page"
+import { VmHeader, VmPage, VmSuspendedAlert, VmTabs } from "@/features/vms/vm-page"
 import { VmPerformance } from "@/features/vms/vm-performance"
 
 export default function AdminVmPage() {
@@ -32,6 +32,7 @@ export default function AdminVmPage() {
             badges={vm.ownerId ? null : <Badge variant="outline">Unassigned</Badge>}
             actions={<VmActions vm={vm} />}
           />
+          <VmSuspendedAlert vm={vm} />
           <VmTabs
             tabs={[
               { value: "overview", label: "Overview", content: <VmOverview vm={vm} /> },

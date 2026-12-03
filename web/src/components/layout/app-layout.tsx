@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils"
 
 const NAV = [
   { to: "/", label: "Machines", end: true },
+  { to: "/order", label: "New machine", end: false },
+  { to: "/billing", label: "Billing", end: false },
   { to: "/account", label: "Account", end: false },
 ]
 

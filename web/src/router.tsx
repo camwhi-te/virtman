@@ -56,6 +56,14 @@ export const router = createBrowserRouter([
                   { path: "vms/new", lazy: page(() => import("@/pages/admin/vm-new")), errorElement: <RouteError /> },
                   { path: "vms/:id", lazy: page(() => import("@/pages/admin/vm")), errorElement: <RouteError /> },
                   { path: "billing", lazy: page(() => import("@/pages/admin/billing")), errorElement: <RouteError /> },
+                  { path: "orders", lazy: page(() => import("@/pages/admin/orders")), errorElement: <RouteError /> },
+                  { path: "orders/:id", lazy: page(() => import("@/pages/admin/order")), errorElement: <RouteError /> },
+                  { path: "customers", lazy: page(() => import("@/pages/admin/customers")), errorElement: <RouteError /> },
+                  { path: "customers/:id", lazy: page(() => import("@/pages/admin/customer")), errorElement: <RouteError /> },
+                  { path: "subscriptions", lazy: page(() => import("@/pages/admin/subscriptions")), errorElement: <RouteError /> },
+                  { path: "invoices", lazy: page(() => import("@/pages/admin/invoices")), errorElement: <RouteError /> },
+                  { path: "payments", lazy: page(() => import("@/pages/admin/payments")), errorElement: <RouteError /> },
+                  { path: "catalog", lazy: page(() => import("@/pages/admin/catalog")), errorElement: <RouteError /> },
                   {
                     path: "*",
                     loader: () => {
@@ -73,6 +81,9 @@ export const router = createBrowserRouter([
             children: [
               { index: true, lazy: page(() => import("@/pages/machines")), errorElement: <RouteError /> },
               { path: "machines/:id", lazy: page(() => import("@/pages/machine")), errorElement: <RouteError /> },
+              { path: "order", lazy: page(() => import("@/pages/order")), errorElement: <RouteError /> },
+              { path: "orders/:id", lazy: page(() => import("@/pages/order-status")), errorElement: <RouteError /> },
+              { path: "billing", lazy: page(() => import("@/pages/billing")), errorElement: <RouteError /> },
               { path: "account", lazy: page(() => import("@/pages/account")), errorElement: <RouteError /> },
               {
                 path: "*",

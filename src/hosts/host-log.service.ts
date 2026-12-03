@@ -14,7 +14,7 @@ export interface HostChangeSource {
 }
 
 export interface HostLogEntry {
-  event: 'created' | 'updated' | 'secret-rotated' | 'connection-tested' | 'deleted' | 'ip-updated';
+  event: 'created' | 'updated' | 'secret-rotated' | 'connection-tested' | 'deleted' | 'ip-updated' | 'pool-added' | 'pool-updated' | 'pool-removed';
   host: { id: string; name: string };
   source: HostChangeSource;
   details?: Record<string, unknown> | null;

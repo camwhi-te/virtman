@@ -21,6 +21,7 @@ export async function createTestApp(
   process.env.HOSTS_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
   process.env.VMS_SYNC_INTERVAL_MINUTES = '0'; // tests sync explicitly
   process.env.VM_METRICS_INTERVAL_SECONDS = '0'; // and sample explicitly
+  process.env.BILLING_SYNC_INTERVAL_SECONDS = '0'; // and bill explicitly
   // Imported after the env is set: ConfigModule reads it when the module loads.
   const { AppModule } = await import('../../src/app.module.js');
 

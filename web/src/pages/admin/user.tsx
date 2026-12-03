@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ADMIN_ORDER_COLUMNS } from "@/features/admin/billing/order-columns"
+import type { AdminOrder } from "@/features/admin/billing/records-api"
 import { useAdminUser } from "@/features/admin/users/api"
 import { AdminVmsTable } from "@/features/admin/vms/admin-vms-table"
 import { RoleBadge, StatusBadge } from "@/features/admin/users/user-badges"
@@ -14,9 +16,11 @@ import { UserActions } from "@/features/admin/users/user-actions"
 import { UserOverview } from "@/features/admin/users/user-overview"
 import { UserSessions } from "@/features/admin/users/user-sessions"
 import { useCurrentUser } from "@/features/auth/api"
+import { OrdersTable } from "@/features/orders/orders-table"
+import { adminOrderScope } from "@/features/orders/scope"
 import { ApiError } from "@/lib/api"
 
-const TABS = ["overview", "vms", "sessions", "sign-ins", "changes"] as const
+const TABS = ["overview", "vms", "orders", "sessions", "sign-ins", "changes"] as const
 type Tab = (typeof TABS)[number]
 
 export default function AdminUserPage() {
@@ -117,6 +121,9 @@ export default function AdminUserPage() {
           <TabsTrigger value="vms" className="flex-none">
             VMs
           </TabsTrigger>
+          <TabsTrigger value="orders" className="flex-none">
+            Orders
+          </TabsTrigger>
           <TabsTrigger value="sessions" className="flex-none">
             Sessions
             <span className="rounded-sm bg-muted px-1.5 text-xs tabular-nums">{account.activeSessions}</span>
@@ -143,6 +150,11 @@ export default function AdminUserPage() {
                 </Button>
               }
             />
+          ) : null}
+        </TabsContent>
+        <TabsContent value="orders">
+          {tab === "orders" ? (
+            <OrdersTable<AdminOrder> scope={adminOrderScope} columns={ADMIN_ORDER_COLUMNS.slice(1)} query={{ userId: account.id }} prefix="o." />
           ) : null}
         </TabsContent>
         <TabsContent value="sessions">

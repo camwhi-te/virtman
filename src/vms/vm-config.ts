@@ -264,3 +264,57 @@ export function updateParams(config: Record<string, unknown>, body: UpdateVm): P
 export function freeIdeSlot(config: Record<string, unknown>): string | null {
   return ['ide0', 'ide1', 'ide2', 'ide3'].find((k) => config[k] === undefined) ?? null;
 }
+
+/** What a VM cloned from a cloud-init template is made into. */
+export interface CloneSpec {
+  name: string;
+  cores: number;
+  memoryMib: number;
+  /** The boot disk grows to this if the template's is smaller. */
+  diskGib: number;
+  /** cloud-init: the user, and its password and/or SSH keys (one per line). */
+  ciuser: string;
+  password: string | null;
+  sshKeys: string | null;
+  /** One NIC per address, the first with the gateway. */
+  nics: { bridge: string; vlan: number | null; ipv4: string; gateway: string | null }[];
+  description: string | null;
+}
+
+/**
+ * POST /nodes/{node}/qemu/{vmid}/config for a fresh clone: its name, size,
+ * cloud-init user and one NIC per address (the template's own NICs are
+ * replaced, so clones never share a MAC), and a cloud-init drive when the
+ * template has none.
+ */
+export function cloneConfigParams(config: Record<string, unknown>, spec: CloneSpec, cloudInitStorage: string | null): ProxmoxParams {
+  const params: ProxmoxParams = {
+    name: spec.name,
+    cores: spec.cores,
+    sockets: 1,
+    memory: spec.memoryMib,
+    onboot: 1,
+    ciuser: spec.ciuser,
+    cipassword: spec.password ?? undefined,
+    // Proxmox wants the keys URL-encoded inside the (also encoded) form value.
+    sshkeys: spec.sshKeys ? encodeURIComponent(spec.sshKeys) : undefined,
+    description: spec.description ?? undefined,
+  };
+  const remove: string[] = [];
+  const existing = netKeys(config);
+  spec.nics.forEach((nic, i) => {
+    params[`net${i}`] = setOptions('virtio', { bridge: nic.bridge, firewall: '1', ...(nic.vlan ? { tag: String(nic.vlan) } : {}) });
+    params[`ipconfig${i}`] = `ip=${nic.ipv4}${nic.gateway ? `,gw=${nic.gateway}` : ''}`;
+  });
+  for (const key of existing) {
+    const n = Number(key.slice(3));
+    if (n >= spec.nics.length) remove.push(key, ...(config[`ipconfig${n}`] !== undefined ? [`ipconfig${n}`] : []));
+  }
+  if (!summarizeConfig(config).cloudInit) {
+    const slot = freeIdeSlot(config);
+    if (!slot || !cloudInitStorage) throw new Error("The template has no cloud-init drive and there's no free IDE slot or storage for one");
+    params[slot] = `${cloudInitStorage}:cloudinit`;
+  }
+  if (remove.length) params.delete = remove.join(',');
+  return params;
+}

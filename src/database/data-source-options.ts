@@ -23,9 +23,23 @@ import { HostNetwork1796342400000 } from './migrations/1796342400000-host-networ
 import { Vms1796428800000 } from './migrations/1796428800000-vms.js';
 import { VmOwners1796515200000 } from './migrations/1796515200000-vm-owners.js';
 import { VmMetrics1796601600000 } from './migrations/1796601600000-vm-metrics.js';
+import { Billing1796688000000 } from './migrations/1796688000000-billing.js';
+import { BillingPrice } from '../billing/catalog/billing-price.entity.js';
+import { BillingProduct } from '../billing/catalog/billing-product.entity.js';
+import { OsImage, OsImageTemplate } from '../billing/catalog/os-image.entity.js';
+import { LogBilling } from '../billing/log-billing.entity.js';
+import { BillingCustomer } from '../billing/mirror/billing-customer.entity.js';
+import { BillingInvoice } from '../billing/mirror/billing-invoice.entity.js';
+import { BillingPayment } from '../billing/mirror/billing-payment.entity.js';
+import { BillingSubscription } from '../billing/mirror/billing-subscription.entity.js';
+import { BillingSyncState } from '../billing/mirror/billing-sync-state.entity.js';
+import { BillingOrder } from '../billing/orders/billing-order.entity.js';
+import { HostIpPool } from '../hosts/network/host-ip-pool.entity.js';
 
-export const entities = [User, Session, LogSession, LogUser, Host, HostTag, LogHost, HostNetwork, HostIp, Vm, VmSync, LogVm, LogVmMetric, LogVmMetricHourly];
-export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000, HostNetwork1796342400000, Vms1796428800000, VmOwners1796515200000, VmMetrics1796601600000];
+export const entities = [User, Session, LogSession, LogUser, Host, HostTag, LogHost, HostNetwork, HostIp, Vm, VmSync, LogVm, LogVmMetric, LogVmMetricHourly,
+  BillingProduct, BillingPrice, OsImage, OsImageTemplate, BillingCustomer, BillingSubscription, BillingInvoice, BillingPayment,
+  BillingOrder, BillingSyncState, HostIpPool, LogBilling];
+export const migrations = [InitialAuth1796083200000, UserRoles1796169600000, Hosts1796256000000, HostNetwork1796342400000, Vms1796428800000, VmOwners1796515200000, VmMetrics1796601600000, Billing1796688000000];
 
 /**
  * One definition for both databases: the entities and migrations are written

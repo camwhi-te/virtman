@@ -9,11 +9,12 @@ import { LogVm } from './log-vm.entity.js';
 
 /**
  * Who changed a VM, and through what. `actor` is null from the CLI and syncs.
- * `client`: the VM's owner, from the client area.
+ * `client`: the VM's owner, from the client area. `billing`: the store
+ * (provisioning a paid order, suspending an unpaid one).
  */
 export interface VmChangeSource {
   actor: { id: string; email: string } | null;
-  via: 'admin' | 'client' | 'cli' | 'sync';
+  via: 'admin' | 'client' | 'cli' | 'sync' | 'billing';
 }
 
 export const SYNC_SOURCE: VmChangeSource = { actor: null, via: 'sync' };
@@ -29,7 +30,9 @@ export type VmLogEvent =
   | 'assigned'
   | 'discovered'
   | 'changed-externally'
-  | 'vanished';
+  | 'vanished'
+  | 'suspended'
+  | 'unsuspended';
 
 export interface VmLogEntry {
   event: VmLogEvent;
@@ -57,7 +60,7 @@ export class VmLogService implements OnModuleDestroy {
 
   record(entry: VmLogEntry): Promise<void> {
     // Background syncs have no request: no IP or user agent.
-    const { ip, userAgent } = entry.source.via === 'sync' ? {} : requestContext.get();
+    const { ip, userAgent } = entry.source.via === 'sync' || entry.source.via === 'billing' ? {} : requestContext.get();
     const write = this.logs
       .insert({
         id: randomUUID(),

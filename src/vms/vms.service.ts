@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
+import { KeyedMutex } from '../common/keyed-mutex.js';
 import { containsPattern, mapPage, paginate, type Page } from '../common/list-query.js';
 import type { LogListQuery } from '../common/log-list-query.js';
 import { mapLimit } from '../common/map-limit.js';
@@ -20,7 +21,7 @@ import { HostsService, type HostView } from '../hosts/hosts.service.js';
 import { ProbeError, ProxmoxClient, type ProxmoxParams, type ProxmoxTarget } from '../hosts/proxmox-client.js';
 import { User } from '../users/user.entity.js';
 import { diff } from '../users/user-log.service.js';
-import { createParams, freeIdeSlot, summarizeConfig, updateParams, type VmConfigSummary, type VmNic } from './vm-config.js';
+import { cloneConfigParams, createParams, freeIdeSlot, summarizeConfig, updateParams, type CloneSpec, type VmConfigSummary, type VmNic } from './vm-config.js';
 import { VmLogService, type VmChangeSource, type VmLogEvent } from './vm-log.service.js';
 import { VmSync } from './vm-sync.entity.js';
 import { Vm } from './vm.entity.js';
@@ -55,6 +56,9 @@ export interface VmView {
   uptime: number;
   cpuUsage: number;
   memoryUsedMib: number;
+  /** Set while billing has it locked (unpaid or cancelled): stopped, and its owner can't start it. */
+  suspendedAt: Date | null;
+  suspendReason: string | null;
   lastSyncedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -132,6 +136,8 @@ const ACTION_WAIT_MS = 60_000;
 /** Shutdown and reboot depend on the guest answering ACPI, which it may never do. */
 const GUEST_WAIT_MS = 30_000;
 const CREATE_WAIT_MS = 180_000;
+/** A full clone copies the template's disks: it can take a while. */
+const CLONE_WAIT_MS = 30 * 60_000;
 
 const POWER_EVENTS: Record<PowerAction, VmLogEvent> = {
   start: 'started',
@@ -153,6 +159,11 @@ export class VmsService {
   private readonly logger = new Logger(VmsService.name);
   /** Syncs in flight per host, so two never overlap: a second caller gets the first's result. */
   private readonly syncing = new Map<string, Promise<SyncResult>>();
+  /**
+   * Per VM id: power actions, suspending and unsuspending run one at a time,
+   * so an owner's start can't slip in between a suspension and its stop.
+   */
+  private readonly vmLocks = new KeyedMutex();
 
   constructor(
     @InjectRepository(Vm) private readonly vms: Repository<Vm>,
@@ -214,8 +225,21 @@ export class VmsService {
   /** Power actions on one of `userId`'s VMs, from the client area. */
   async powerOwned(userId: string, id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: OwnedVmView; done: boolean }> {
     await this.requireOwned(userId, id);
-    const { vm, done } = await this.power(id, action, source);
-    return { vm: toOwnedView(vm), done };
+    return this.vmLocks.run(id, async () => {
+      // Checked inside the lock: a suspension can't land between this check and the action.
+      const current = await this.vms.findOne({ where: { id, ownerId: userId }, select: { id: true, suspendedAt: true, suspendReason: true } });
+      if (!current) throw new NotFoundException('VM not found');
+      if (current.suspendedAt && (action === 'start' || action === 'reboot')) {
+        throw new ConflictException({
+          message: current.suspendReason === 'cancelled'
+            ? "This machine's subscription has ended, so it can't be started"
+            : "This machine is suspended for an unpaid invoice: pay it from Billing and it'll be restored",
+          code: 'suspended',
+        });
+      }
+      const { vm, done } = await this.powerUnlocked(id, action, source);
+      return { vm: toOwnedView(vm), done };
+    });
   }
 
   private async requireOwned(userId: string, id: string): Promise<VmView> {
@@ -331,7 +355,7 @@ export class VmsService {
         if (!config) continue;
         const fields = mirrorFields(summarizeConfig(config, { name: l.name, maxdisk: l.maxdisk }), l);
         if (!before) {
-          const vm = await this.insertOrUpdate({ id: randomUUID(), hostId, ownerId: null, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
+          const vm = await this.insertOrUpdate({ id: randomUUID(), hostId, ownerId: null, vmid, ...fields, suspendedAt: null, suspendReason: null, lastSyncedAt: now, createdAt: now, updatedAt: now });
           result.added++;
           await this.log.record({ event: 'discovered', vm, hostName: host.name, source, details: logSummary(vm) });
           continue;
@@ -451,7 +475,11 @@ export class VmsService {
    * Start, shut down (ACPI, the guest's own shutdown), stop (power off) or reboot.
    * Waits up to a minute; `done: false` means Proxmox is still working on it.
    */
-  async power(id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: VmView; done: boolean }> {
+  power(id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: VmView; done: boolean }> {
+    return this.vmLocks.run(id, () => this.powerUnlocked(id, action, source));
+  }
+
+  private async powerUnlocked(id: string, action: PowerAction, source: VmChangeSource): Promise<{ vm: VmView; done: boolean }> {
     const vm = await this.get(id);
     const conn = await this.connect(vm.hostId, source);
     const path = `${nodePath(conn.node)}/qemu/${vm.vmid}/status/${action}`;
@@ -530,6 +558,133 @@ export class VmsService {
     return owned.length;
   }
 
+  // ------------------------------------------------------------------ billing
+
+  /**
+   * Makes a VM for `ownerId` by full-cloning a cloud-init template on the
+   * host, then sets its name, size, cloud-init user and NICs, grows its disk
+   * and starts it. If any step after the clone fails, the clone is destroyed
+   * so a retry starts clean; the error is thrown.
+   */
+  async cloneFromTemplate(
+    hostId: string,
+    template: { vmid: number; storage: string | null },
+    ownerId: string,
+    spec: CloneSpec,
+    source: VmChangeSource,
+  ): Promise<VmView> {
+    const owner = await this.requireUser(ownerId);
+    const conn = await this.connect(hostId);
+    const base = `${nodePath(conn.node)}/qemu`;
+    let vmid = 0;
+    try {
+      // Two clones at once can be handed the same next id: the loser tries the next one.
+      for (let attempt = 1; ; attempt++) {
+        vmid = Number(await this.proxmox.get<string | number>(conn.target, '/cluster/nextid'));
+        try {
+          const upid = await this.proxmox.post<string>(conn.target, `${base}/${template.vmid}/clone`, {
+            newid: vmid,
+            name: spec.name,
+            full: 1,
+            storage: template.storage ?? undefined,
+          });
+          const result = await this.proxmox.waitForTask(conn.target, conn.node, upid, CLONE_WAIT_MS);
+          if (!result.done) throw new UnprocessableEntityException(`Proxmox is still cloning VM ${vmid} after ${CLONE_WAIT_MS / 60_000} minutes`);
+          break;
+        } catch (error) {
+          if (attempt < 3 && error instanceof ProbeError && /already exists/i.test(error.message)) continue;
+          throw error;
+        }
+      }
+    } catch (error) {
+      throw proxmoxError(error, "Proxmox couldn't clone the template");
+    }
+
+    const path = `${base}/${vmid}`;
+    try {
+      const config = await this.proxmox.get<Record<string, unknown>>(conn.target, `${path}/config`);
+      const summary = summarizeConfig(config);
+      const upid = await this.proxmox.post<string | null>(conn.target, `${path}/config`, cloneConfigParams(config, spec, template.storage ?? summary.storage));
+      if (typeof upid === 'string' && upid.startsWith('UPID:')) await this.proxmox.waitForTask(conn.target, conn.node, upid, ACTION_WAIT_MS);
+      if (summary.bootDisk && spec.diskGib * 1024 > summary.diskMib) {
+        const resize = await this.proxmox.put<string | null>(conn.target, `${path}/resize`, { disk: summary.bootDisk, size: `${spec.diskGib}G` });
+        if (typeof resize === 'string' && resize.startsWith('UPID:')) await this.proxmox.waitForTask(conn.target, conn.node, resize, ACTION_WAIT_MS);
+      }
+      const start = await this.proxmox.post<string>(conn.target, `${path}/status/start`);
+      await this.proxmox.waitForTask(conn.target, conn.node, start, ACTION_WAIT_MS);
+    } catch (error) {
+      await this.destroyQuietly(conn, vmid);
+      throw proxmoxError(error, "Proxmox couldn't set up the new VM");
+    }
+
+    const vm = await this.refresh(conn, vmid);
+    await this.vms.update({ id: vm.id }, { ownerId: owner.id });
+    await this.log.record({
+      event: 'created',
+      vm,
+      hostName: conn.host.name,
+      source,
+      details: { ...logSummary(vm), owner: owner.email, ownerId: owner.id, template: template.vmid },
+    });
+    return this.get(vm.id);
+  }
+
+  /**
+   * Locks a VM for billing: marks it suspended (its owner can't start it)
+   * and powers it off. Already suspended: only the reason is updated.
+   */
+  suspend(id: string, reason: 'unpaid' | 'cancelled', source: VmChangeSource): Promise<VmView> {
+    return this.vmLocks.run(id, async () => {
+      const before = await this.get(id);
+      if (!before.suspendedAt || before.suspendReason !== reason) {
+        await this.vms.update({ id }, { suspendedAt: before.suspendedAt ?? new Date(), suspendReason: reason });
+        await this.log.record({ event: 'suspended', vm: before, hostName: before.hostName, source, details: { reason } });
+      }
+      if (before.status !== 'stopped') {
+        // The mark is what matters: a stop that fails now is retried on the next pass.
+        await this.powerUnlocked(id, 'stop', source).catch((error: unknown) => this.logger.warn(`Couldn't stop suspended VM ${before.name}: ${describe(error)}`));
+      }
+      return this.get(id);
+    });
+  }
+
+  /** Lifts a billing suspension and starts the VM again. */
+  unsuspend(id: string, source: VmChangeSource): Promise<VmView> {
+    return this.vmLocks.run(id, async () => {
+      const before = await this.get(id);
+      if (!before.suspendedAt) return before;
+      await this.vms.update({ id }, { suspendedAt: null, suspendReason: null });
+      await this.log.record({ event: 'unsuspended', vm: before, hostName: before.hostName, source, details: { reason: before.suspendReason } });
+      if (before.status !== 'running') {
+        await this.powerUnlocked(id, 'start', source).catch((error: unknown) => this.logger.warn(`Couldn't start unsuspended VM ${before.name}: ${describe(error)}`));
+      }
+      return this.get(id);
+    });
+  }
+
+  /** Powers a VM off if it's on, then destroys it (billing's termination). */
+  destroy(id: string, source: VmChangeSource): Promise<VmView> {
+    return this.vmLocks.run(id, async () => {
+      const vm = await this.get(id);
+      if (vm.status !== 'stopped') await this.powerUnlocked(id, 'stop', source);
+      return this.delete(id, source);
+    });
+  }
+
+  /** Best effort: stop and remove a half-made clone. */
+  private async destroyQuietly(conn: Connection, vmid: number) {
+    const path = `${nodePath(conn.node)}/qemu/${vmid}`;
+    try {
+      const status = await this.proxmox.get<ListedVm>(conn.target, `${path}/status/current`);
+      if (status.status !== 'stopped') {
+        await this.proxmox.waitForTask(conn.target, conn.node, await this.proxmox.post<string>(conn.target, `${path}/status/stop`), ACTION_WAIT_MS);
+      }
+      await this.proxmox.waitForTask(conn.target, conn.node, await this.proxmox.delete<string>(conn.target, path, { purge: 1, 'destroy-unreferenced-disks': 1 }), CREATE_WAIT_MS);
+    } catch (error) {
+      this.logger.error(`Couldn't remove half-made VM ${vmid} on ${conn.host.name}: remove it by hand (${describe(error)})`);
+    }
+  }
+
   /** Waits for log writes in flight. */
   flushLogs(): Promise<void> {
     return this.log.flush();
@@ -576,7 +731,7 @@ export class VmsService {
       await this.vms.update({ id: existing.id }, { ...fields, lastSyncedAt: now, updatedAt: now });
       return Object.assign(existing, fields, { lastSyncedAt: now, updatedAt: now });
     }
-    return this.insertOrUpdate({ id: randomUUID(), hostId: conn.host.id, ownerId: null, vmid, ...fields, lastSyncedAt: now, createdAt: now, updatedAt: now });
+    return this.insertOrUpdate({ id: randomUUID(), hostId: conn.host.id, ownerId: null, vmid, ...fields, suspendedAt: null, suspendReason: null, lastSyncedAt: now, createdAt: now, updatedAt: now });
   }
 
   /** Inserts a mirror row; if a concurrent sync inserted it first, updates that one instead. */
@@ -587,8 +742,8 @@ export class VmsService {
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       const existing = (await this.vms.findOneBy({ hostId: row.hostId, vmid: row.vmid }))!;
-      // The owner is virtman's, not Proxmox's: a sync never changes it.
-      const { id: _id, createdAt: _c, ownerId: _o, owner: _ow, ...rest } = row;
+      // The owner and suspension are virtman's, not Proxmox's: a sync never changes them.
+      const { id: _id, createdAt: _c, ownerId: _o, owner: _ow, suspendedAt: _sa, suspendReason: _sr, ...rest } = row;
       await this.vms.update({ id: existing.id }, rest);
       return Object.assign(existing, rest);
     }

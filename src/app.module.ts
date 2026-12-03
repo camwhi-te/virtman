@@ -6,6 +6,8 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { AdminModule } from './admin/admin.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { BillingWorkerModule } from './billing/billing.module.js';
+import { StoreModule } from './billing/store/store.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -26,6 +28,8 @@ import { WebModule } from './web/web.module.js';
     AdminModule,
     OwnedVmsModule,
     VmSyncModule,
+    StoreModule,
+    BillingWorkerModule,
     WebModule.register(),
   ],
   controllers: [AppController],

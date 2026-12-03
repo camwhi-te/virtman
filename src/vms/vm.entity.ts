@@ -100,6 +100,17 @@ export class Vm {
   @Column({ name: 'memory_used_mib', type: 'int', default: 0 })
   memoryUsedMib: number;
 
+  /**
+   * Set while billing has the VM locked (unpaid or cancelled): it's stopped,
+   * and its owner can't start it. virtman's own: syncs never change it.
+   */
+  @Column({ name: 'suspended_at', type: 'datetime', precision: 3, nullable: true })
+  suspendedAt: Date | null;
+
+  /** `unpaid` or `cancelled`. */
+  @Column({ name: 'suspend_reason', type: 'varchar', length: 16, nullable: true })
+  suspendReason: string | null;
+
   @Column({ name: 'last_synced_at', type: 'datetime', precision: 3 })
   lastSyncedAt: Date;
 

@@ -76,6 +76,37 @@ export const envSchema = z
       .trim()
       .regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/, { message: 'Must be a Stripe secret key (sk_test_… or sk_live_…)' })
       .optional(),
+
+    /** Every price is in this currency (ISO 4217, lowercase as Stripe writes it). */
+    BILLING_CURRENCY: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z]{3}$/, { message: 'A three-letter currency code, e.g. gbp' })
+      .default('gbp'),
+    /**
+     * How often (seconds) the billing worker reads new Stripe events and
+     * updates the mirror (customers, subscriptions, invoices, payments,
+     * products), then provisions paid orders and suspends unpaid VMs. 0 turns it off.
+     */
+    BILLING_SYNC_INTERVAL_SECONDS: z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 0 || (v >= 10 && v <= 3600), { message: 'Use 0 (off) or 10 to 3600 seconds' })
+      .default(30),
+    /** How often (minutes) everything is re-read from Stripe, to catch what events missed. */
+    BILLING_RECONCILE_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+    /** Days a cancelled subscription's VM stays suspended before it's deleted. */
+    BILLING_TERMINATE_AFTER_DAYS: z.coerce.number().int().min(0).max(365).default(7),
+    /**
+     * The address customers reach virtman at (https://cloud.example.com), for
+     * Stripe Checkout and the Customer Portal to send them back to. Unset: the
+     * request's own origin.
+     */
+    APP_URL: z
+      .url()
+      .transform((v) => v.replace(/\/+$/, ''))
+      .optional(),
   })
   .refine(...mysqlNeedsUrl);
 

@@ -19,6 +19,7 @@ import { useListParams } from "@/lib/list-params"
 import { describeAdminError } from "../../describe-error"
 import { IP_FILTERS, IP_SORTS, useHostNetwork, useScanNetwork } from "./api"
 import { Blueprint } from "./blueprint"
+import { IpPools } from "./ip-pools"
 import { IpTable } from "./ip-table"
 
 /**
@@ -139,6 +140,7 @@ export function HostNetwork({ hostId }: { hostId: string }) {
           onSelectSubnet={(cidr) => list.setFilter("subnet", cidr)}
         />
       </div>
+      <IpPools hostId={hostId} network={net} />
       <section aria-labelledby="ip-heading" className="flex flex-col gap-4">
         <div>
           <h2 id="ip-heading" className="text-lg font-semibold">

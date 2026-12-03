@@ -34,6 +34,10 @@ export interface FakeState {
   isos: { volid: string; size: number }[];
   /** Makes `start` tasks fail with this exit status (e.g. no KVM), when set. */
   startError: string | null;
+  /** GET /nodes/{node}/status: the node's memory, bytes. */
+  memoryTotal: number;
+  /** Delay before a clone's task is created (ms), to widen race windows in tests. */
+  cloneDelayMs: number;
 }
 
 /** A write the fake received, for tests to check what virtman sent. */
@@ -95,6 +99,8 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       storage: [{ storage: 'local', type: 'dir', content: 'iso,images,backup', total: 100 * 1024 ** 3, avail: 80 * 1024 ** 3, active: 1 }],
       isos: [{ volid: 'local:iso/debian-13.iso', size: 700 * 1024 ** 2 }],
       startError: null,
+      memoryTotal: 64 * 1024 ** 3,
+      cloneDelayMs: 0,
     } as FakeState,
   };
 
@@ -133,6 +139,9 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
       while (state.qemu.some((g) => g.vmid === id) || state.lxc.some((g) => g.vmid === id)) id++;
       return send(200, { data: String(id) });
     }
+    if (method === 'GET' && path === `/nodes/${state.node}/status`) {
+      return send(200, { data: { memory: { total: state.memoryTotal, used: 0, free: state.memoryTotal } } });
+    }
     if (method === 'GET' && path === `/nodes/${state.node}/storage`) return send(200, { data: state.storage.map((s) => ({ ...s, enabled: 1 })) });
     if (method === 'GET' && /^\/nodes\/[^/]+\/storage\/[^/]+\/content$/.test(path)) return send(200, { data: state.isos });
     const taskRoute = /^\/nodes\/[^/]+\/tasks\/([^/]+)\/status$/.exec(path);
@@ -156,6 +165,22 @@ export async function startFakeProxmox(): Promise<FakeProxmox> {
     if (vmRoute) {
       const sub = vmRoute[2] ?? '';
       if (!vm) return missing();
+      if (method === 'POST' && sub === '/clone') {
+        const newid = Number(params.newid);
+        const finish = () => {
+          if (state.qemu.some((g) => g.vmid === newid)) return send(500, { data: null, message: `unable to create VM ${newid}: config file already exists` });
+          const config: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(vm.config)) {
+            config[k] = typeof v === 'string' ? v.replaceAll(`vm-${vm.vmid}-`, `vm-${newid}-`).replaceAll(`:${vm.vmid}/`, `:${newid}/`).replace(/base-\d+-/, `vm-${newid}-`) : v;
+          }
+          delete config.template;
+          state.qemu.push({ vmid: newid, name: params.name ?? `copy-${vm.name}`, status: 'stopped', config: { ...config, name: params.name ?? vm.name } });
+          return send(200, { data: task() });
+        };
+        if (state.cloneDelayMs) setTimeout(finish, state.cloneDelayMs);
+        else finish();
+        return;
+      }
       if (method === 'GET' && sub === '/status/current') {
         return send(200, { data: { vmid: vm.vmid, name: vm.name, status: vm.status, uptime: vm.status === 'running' ? 42 : 0, cpu: 0.05, mem: 256 * 1024 ** 2, maxdisk: 0, template: vm.template, ...vm.stats } });
       }

@@ -1,4 +1,17 @@
-import { ArrowLeftIcon, CreditCardIcon, MonitorIcon, ServerIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  BanknoteIcon,
+  ContactIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  MonitorIcon,
+  PackageIcon,
+  RepeatIcon,
+  ServerIcon,
+  ShoppingCartIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 
 import { Brand } from "@/components/brand"
@@ -12,12 +25,28 @@ interface NavItem {
   icon: LucideIcon
 }
 
-// Each new admin section (machines, audit…) adds a line here.
-const NAV: NavItem[] = [
-  { to: "/admin/users", label: "Users", icon: UsersIcon },
-  { to: "/admin/hosts", label: "Hosts", icon: ServerIcon },
-  { to: "/admin/vms", label: "VMs", icon: MonitorIcon },
-  { to: "/admin/billing", label: "Billing", icon: CreditCardIcon },
+// Each new admin section adds a line to its group here.
+const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Manage",
+    items: [
+      { to: "/admin/users", label: "Users", icon: UsersIcon },
+      { to: "/admin/hosts", label: "Hosts", icon: ServerIcon },
+      { to: "/admin/vms", label: "VMs", icon: MonitorIcon },
+    ],
+  },
+  {
+    title: "Billing",
+    items: [
+      { to: "/admin/billing", label: "Stripe", icon: CreditCardIcon },
+      { to: "/admin/orders", label: "Orders", icon: ShoppingCartIcon },
+      { to: "/admin/customers", label: "Customers", icon: ContactIcon },
+      { to: "/admin/subscriptions", label: "Subscriptions", icon: RepeatIcon },
+      { to: "/admin/invoices", label: "Invoices", icon: FileTextIcon },
+      { to: "/admin/payments", label: "Payments", icon: BanknoteIcon },
+      { to: "/admin/catalog", label: "Catalog", icon: PackageIcon },
+    ],
+  },
 ]
 
 /**
@@ -51,31 +80,35 @@ export function AdminLayout() {
           </div>
         </div>
         <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:pt-4">
-          <p className="hidden px-2 pb-2 font-mono text-[0.6875rem] tracking-wider text-panel-muted uppercase lg:block">
-            Manage
-          </p>
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap text-panel-foreground/80 transition-colors hover:bg-panel-line/60 hover:text-panel-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  isActive && "bg-panel-line text-panel-foreground"
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className={cn("size-1.5 rounded-full", isActive ? "bg-online" : "bg-panel-line")}
-                  />
-                  <Icon className="size-4" aria-hidden="true" />
-                  {label}
-                </>
-              )}
-            </NavLink>
+          {NAV.map((group, i) => (
+            <div key={group.title} className={cn("flex gap-1 lg:flex-col", i > 0 && "lg:mt-4")}>
+              <p className="hidden px-2 pb-2 font-mono text-[0.6875rem] tracking-wider text-panel-muted uppercase lg:block">
+                {group.title}
+              </p>
+              {group.items.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap text-panel-foreground/80 transition-colors hover:bg-panel-line/60 hover:text-panel-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      isActive && "bg-panel-line text-panel-foreground"
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={cn("size-1.5 rounded-full", isActive ? "bg-online" : "bg-panel-line")}
+                      />
+                      <Icon className="size-4" aria-hidden="true" />
+                      {label}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="hidden border-t border-panel-line p-3 lg:block">

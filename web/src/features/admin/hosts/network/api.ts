@@ -114,6 +114,7 @@ export const networkKeys = {
   network: (id: string) => [...adminHostKeys.detail(id), "network"] as const,
   ips: (id: string, query: Query) =>
     [...adminHostKeys.detail(id), "ips", query] as const,
+  pools: (id: string) => [...adminHostKeys.detail(id), "ip-pools"] as const,
 }
 
 const base = (id: string) => `/admin/hosts/${encodeURIComponent(id)}`
@@ -176,6 +177,54 @@ export function useUpdateIp(id: string) {
         `${base(id)}/ips/${encodeURIComponent(address)}`,
         { method: "PATCH", body }
       ),
+    onSuccess: () => invalidate(),
+  })
+}
+
+/** A subnet the store hands addresses out of (src/hosts/network/ip-pools.service.ts IpPoolView). */
+export interface IpPool {
+  hostId: string
+  cidr: string
+  bridge: string
+  vlan: number | null
+  gateway: string
+  enabled: boolean
+  /** Addresses free to hand out, by the last scan; null if never scanned. */
+  free: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface IpPoolInput {
+  cidr: string
+  bridge: string
+  vlan: number | null
+  gateway: string
+  enabled: boolean
+}
+
+export function useIpPools(id: string) {
+  return useQuery({
+    queryKey: networkKeys.pools(id),
+    queryFn: async () => (await api<{ pools: IpPool[] }>(`${base(id)}/ip-pools`)).pools,
+  })
+}
+
+/** Adds a pool, or changes the one with the same CIDR. */
+export function usePutIpPool(id: string) {
+  const invalidate = useInvalidate(id)
+  return useMutation({
+    mutationFn: (pool: IpPoolInput) =>
+      api<{ pool: IpPool }>(`${base(id)}/ip-pools`, { method: "PUT", body: { ...pool } }),
+    onSuccess: () => invalidate(),
+  })
+}
+
+export function useRemoveIpPool(id: string) {
+  const invalidate = useInvalidate(id)
+  return useMutation({
+    mutationFn: (cidr: string) =>
+      api(`${base(id)}/ip-pools${queryString({ cidr })}`, { method: "DELETE" }),
     onSuccess: () => invalidate(),
   })
 }

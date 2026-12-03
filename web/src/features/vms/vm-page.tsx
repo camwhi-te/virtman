@@ -1,9 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query"
-import { ChevronLeftIcon, MonitorOffIcon } from "lucide-react"
+import { ChevronLeftIcon, MonitorOffIcon, PauseCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import { SectionError } from "@/components/feedback/section-error"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -120,6 +121,7 @@ export function VmHeader({
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <VmStatusBadge status={vm.status} />
+          {vm.suspendedAt ? <Badge variant="destructive">Suspended</Badge> : null}
           {vm.template ? <Badge variant="secondary">Template</Badge> : null}
           {vm.kvm ? null : <Badge variant="secondary">KVM off</Badge>}
           {vm.onboot ? <Badge variant="secondary">Starts on boot</Badge> : null}
@@ -128,6 +130,26 @@ export function VmHeader({
       </div>
       {actions}
     </div>
+  )
+}
+
+/**
+ * Why a machine is switched off by billing, above its tabs. `action` is the
+ * area's way out (the client area's "Pay now", for example).
+ */
+export function VmSuspendedAlert({ vm, action }: { vm: Vm; action?: ReactNode }) {
+  if (!vm.suspendedAt) return null
+  return (
+    <Alert variant="destructive" className="mb-6">
+      <PauseCircleIcon aria-hidden="true" />
+      <AlertTitle>Suspended</AlertTitle>
+      <AlertDescription>
+        {vm.suspendReason === "cancelled"
+          ? "Its subscription was cancelled, so it's switched off and will be deleted."
+          : "Its last payment didn't go through, so it's switched off. Paying restores it; unpaid, it's deleted after a grace period."}
+        {action ? <div className="mt-2">{action}</div> : null}
+      </AlertDescription>
+    </Alert>
   )
 }
 

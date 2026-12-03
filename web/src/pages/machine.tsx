@@ -1,8 +1,9 @@
-import { useParams } from "react-router"
+import { Link, useParams } from "react-router"
 
+import { Button } from "@/components/ui/button"
 import { useVm } from "@/features/vms/api"
 import { clientVmScope } from "@/features/vms/scope"
-import { VmHeader, VmPage, VmTabs } from "@/features/vms/vm-page"
+import { VmHeader, VmPage, VmSuspendedAlert, VmTabs } from "@/features/vms/vm-page"
 import { VmHardwareCard, VmOverviewGrid, VmRecordCard, VmRuntimeCard } from "@/features/vms/vm-overview"
 import { VmPerformance } from "@/features/vms/vm-performance"
 import { VmPowerActions } from "@/features/vms/vm-power-actions"
@@ -16,6 +17,14 @@ export default function MachinePage() {
       {(vm) => (
         <>
           <VmHeader vm={vm} actions={<VmPowerActions scope={clientVmScope} vm={vm} />} />
+          <VmSuspendedAlert
+            vm={vm}
+            action={
+              <Button size="sm" variant="outline" render={<Link to="/billing" />}>
+                Go to billing
+              </Button>
+            }
+          />
           <VmTabs
             tabs={[
               {
